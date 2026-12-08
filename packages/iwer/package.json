@@ -1,6 +1,6 @@
 {
   "name": "iwer",
-  "version": "2.9.1",
+  "version": "2.9.2",
   "description": "Javascript WebXR Runtime for Emulation",
   "type": "module",
   "sideEffects": false,

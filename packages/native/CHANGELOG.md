@@ -1,5 +1,11 @@
 # @iwer/native
 
+## 2.9.2
+
+### Patch Changes
+
+- The npm package packs with its bundled template again. In 2.9.1 the package carried the template APK but its `packager/templates.json` did not name it, so `iwer-native pack` without `--template` (or `$IWER_NATIVE_TEMPLATE`) stopped with "This @iwer/native build pins no template download yet". 2.9.1 with `--template` was not affected.
+
 ## 2.9.1
 
 ### Patch Changes

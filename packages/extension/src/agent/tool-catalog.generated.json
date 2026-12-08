@@ -1,5 +1,5 @@
 {
-  "mcpVersion": "2.9.1",
+  "mcpVersion": "2.9.2",
   "tools": [
     {
       "name": "xr_get_session_status",

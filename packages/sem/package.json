@@ -1,6 +1,6 @@
 {
   "name": "@iwer/sem",
-  "version": "2.9.1",
+  "version": "2.9.2",
   "description": "Synthetic Environment Module for IWER",
   "type": "module",
   "sideEffects": false,

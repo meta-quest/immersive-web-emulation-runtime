@@ -1,6 +1,6 @@
 {
   "name": "@iwer/devui",
-  "version": "2.9.1",
+  "version": "2.9.2",
   "description": "Dev UI for IWER",
   "type": "module",
   "main": "lib/index.js",
