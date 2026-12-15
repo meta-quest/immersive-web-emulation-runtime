@@ -57,6 +57,7 @@ import {
 } from '../events/XRSessionEvent.js';
 import { XRSpace, XRSpaceUtils } from '../spaces/XRSpace.js';
 
+import { computeAsymmetricProjectionMatrix } from '../device/XRVisibilityMask.js';
 import { XREye } from '../views/XRView.js';
 import { XRRigidTransform } from '../primitives/XRRigidTransform.js';
 import { XRFrame } from '../frameloop/XRFrame.js';
@@ -423,31 +424,56 @@ export class XRSession extends EventTarget {
           ? canvas.height
           : (gpuLayerState?.eyeHeight ?? 1280);
         if (this[P_SESSION].mode !== 'inline') {
-          const aspect = gpuLayerState
-            ? gpuLayerState.eyeWidth / gpuLayerState.eyeHeight
-            : (width * (this[P_SESSION].device.stereoEnabled ? 0.5 : 1.0)) /
-              height;
-          if (isWebGPUSession) {
-            mat4.perspectiveZO(
+          const visibilityMask = this[P_SESSION].device.visibilityMask;
+          const useAsymmetric =
+            Boolean(visibilityMask) &&
+            (this[P_SESSION].device.asymmetricProjectionEnabled ||
+              gpuLayerState !== null);
+          if (useAsymmetric && visibilityMask) {
+            const depthRange = isWebGPUSession
+              ? 'zero-to-one'
+              : 'negative-one-to-one';
+            computeAsymmetricProjectionMatrix(
               this[P_SESSION].projectionMatrices[XREye.Left],
-              this[P_SESSION].device.fovy,
-              aspect,
+              visibilityMask.left,
               depthNear,
               depthFar,
+              depthRange,
+            );
+            computeAsymmetricProjectionMatrix(
+              this[P_SESSION].projectionMatrices[XREye.Right],
+              visibilityMask.right,
+              depthNear,
+              depthFar,
+              depthRange,
             );
           } else {
-            mat4.perspective(
+            const aspect = gpuLayerState
+              ? gpuLayerState.eyeWidth / gpuLayerState.eyeHeight
+              : (width * (this[P_SESSION].device.stereoEnabled ? 0.5 : 1.0)) /
+                height;
+            if (isWebGPUSession) {
+              mat4.perspectiveZO(
+                this[P_SESSION].projectionMatrices[XREye.Left],
+                this[P_SESSION].device.fovy,
+                aspect,
+                depthNear,
+                depthFar,
+              );
+            } else {
+              mat4.perspective(
+                this[P_SESSION].projectionMatrices[XREye.Left],
+                this[P_SESSION].device.fovy,
+                aspect,
+                depthNear,
+                depthFar,
+              );
+            }
+            mat4.copy(
+              this[P_SESSION].projectionMatrices[XREye.Right],
               this[P_SESSION].projectionMatrices[XREye.Left],
-              this[P_SESSION].device.fovy,
-              aspect,
-              depthNear,
-              depthFar,
             );
           }
-          mat4.copy(
-            this[P_SESSION].projectionMatrices[XREye.Right],
-            this[P_SESSION].projectionMatrices[XREye.Left],
-          );
         } else {
           const aspect = width / height;
           mat4.perspective(

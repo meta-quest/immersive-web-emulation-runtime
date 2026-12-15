@@ -5,6 +5,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
+import { mat4 } from 'gl-matrix';
+
 /** Positive angular extents, in radians, from the optical axis. */
 export interface XRFieldOfView {
   angleLeft: number;
@@ -76,4 +78,62 @@ export function calculateVisibilityMaskBounds(
     width: Math.max(0, right - x),
     height: Math.max(0, bottom - y),
   };
+}
+
+/** Clip-space Z convention: OpenGL/WebGL `[-1, 1]` or WebGPU/OpenXR `[0, 1]`. */
+export type XRProjectionDepthRange = 'negative-one-to-one' | 'zero-to-one';
+
+/**
+ * Compute an off-axis (asymmetric) perspective projection matrix matching
+ * WebXR/OpenXR angular field-of-view tangents.
+ */
+export function computeAsymmetricProjectionMatrix(
+  out: mat4,
+  fov: XRFieldOfView,
+  near: number,
+  far: number,
+  depthRange: XRProjectionDepthRange = 'negative-one-to-one',
+): mat4 {
+  const tanLeft = -Math.tan(fov.angleLeft);
+  const tanRight = Math.tan(fov.angleRight);
+  const tanDown = -Math.tan(fov.angleDown);
+  const tanUp = Math.tan(fov.angleUp);
+
+  if (depthRange === 'zero-to-one') {
+    const tanWidth = tanRight - tanLeft;
+    const tanHeight = tanUp - tanDown;
+    out[0] = 2 / tanWidth;
+    out[1] = 0;
+    out[2] = 0;
+    out[3] = 0;
+    out[4] = 0;
+    out[5] = 2 / tanHeight;
+    out[6] = 0;
+    out[7] = 0;
+    out[8] = (tanRight + tanLeft) / tanWidth;
+    out[9] = (tanUp + tanDown) / tanHeight;
+    out[11] = -1;
+    out[12] = 0;
+    out[13] = 0;
+    out[15] = 0;
+    if (Number.isFinite(far)) {
+      const rangeInv = 1 / (far - near);
+      out[10] = -far * rangeInv;
+      out[14] = -far * near * rangeInv;
+    } else {
+      out[10] = -1;
+      out[14] = -near;
+    }
+    return out;
+  }
+
+  return mat4.frustum(
+    out,
+    tanLeft * near,
+    tanRight * near,
+    tanDown * near,
+    tanUp * near,
+    near,
+    far,
+  );
 }
