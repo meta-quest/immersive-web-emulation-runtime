@@ -62,10 +62,12 @@ export class XRSystem extends EventTarget {
         const isFeatureSupported = (feature: WebXRFeature): boolean =>
           isGazeTrackingFeature(feature)
             ? supportsGazeTracking(supportedFeatures)
-            : supportedFeatures.includes(feature) &&
-              (feature !== 'depth-sensing' ||
-                !hostDepth ||
-                negotiateHostDepth(options.depthSensing, hostDepth) !== null);
+            : feature === 'webgpu'
+              ? mode !== 'inline' && supportedFeatures.includes(feature)
+              : supportedFeatures.includes(feature) &&
+                (feature !== 'depth-sensing' ||
+                  !hostDepth ||
+                  negotiateHostDepth(options.depthSensing, hostDepth) !== null);
 
         // Check if all required features are supported
         const allRequiredSupported = requiredFeatures.every(isFeatureSupported);

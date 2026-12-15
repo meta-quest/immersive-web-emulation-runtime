@@ -90,6 +90,11 @@ import {
   XRProjectionLayer,
   XRWebGLSubImage,
 } from '../layers/XRProjectionLayer.js';
+import {
+  XRGPUBinding,
+  XRGPUProjectionLayer,
+  XRGPUSubImage,
+} from '../gpu/XRGPUBinding.js';
 import { XRCylinderLayer, XRQuadLayer } from '../layers/XRContentLayer.js';
 import {
   calculateVisibilityMaskBounds,
@@ -111,6 +116,7 @@ export type WebXRFeature =
   | 'gaze-tracking'
   | 'eye-tracking'
   | 'depth-sensing'
+  | 'webgpu'
   // WebXR Layers and Quest Browser's startup foveation levels (host mode)
   | 'layers'
   | 'high-fixed-foveation-level'
@@ -132,6 +138,10 @@ export interface XRDeviceConfig {
   userAgent: string;
   /** Optional per-eye angular mask used to preview a narrower headset FOV. */
   visibilityMask?: XRVisibilityMask;
+  /** Optional recommended per-eye swapchain width in pixels (at scaleFactor=1). */
+  recommendedEyeWidth?: number;
+  /** Optional recommended per-eye swapchain height in pixels (at scaleFactor=1). */
+  recommendedEyeHeight?: number;
 }
 
 export interface XRDeviceOptions {
@@ -328,6 +338,8 @@ export class XRDeviceBase {
     visibilityMask?: XRVisibilityMask;
     visibilityMaskEnabled: boolean;
     visibilityMaskCanvas?: HTMLCanvasElement;
+    recommendedEyeWidth?: number;
+    recommendedEyeHeight?: number;
     controllers: { [key in XRHandedness]?: XRController };
     hands: { [key in XRHandedness]?: XRHandInput };
     gaze?: XRGazeInput;
@@ -504,6 +516,8 @@ export class XRDeviceBase {
         Boolean(visibilityMask) &&
         (deviceOptions.visibilityMaskEnabled ?? true),
       visibilityMaskCanvas,
+      recommendedEyeWidth: deviceConfig.recommendedEyeWidth,
+      recommendedEyeHeight: deviceConfig.recommendedEyeHeight,
       controllers,
       hands,
       gaze,
@@ -1035,6 +1049,13 @@ export class XRDeviceBase {
       setGlobal('XRMediaBinding', undefined);
     }
     setGlobal('XRWebGLBinding', XRWebGLBinding);
+    setGlobal('XRGPUBinding', XRGPUBinding);
+    setGlobal('XRGPUSubImage', XRGPUSubImage);
+    setGlobal('XRGPUProjectionLayer', XRGPUProjectionLayer);
+    if (!polyfillLayers) {
+      setGlobal('XRCompositionLayer', XRCompositionLayer);
+      setGlobal('XRProjectionLayer', XRProjectionLayer);
+    }
   }
 
   /** The host backend in host mode, undefined when emulating. */
@@ -1377,6 +1398,16 @@ export class XRDeviceBase {
 
   get name() {
     return this[P_DEVICE].name;
+  }
+
+  get recommendedEyeResolution():
+    | { width: number; height: number }
+    | undefined {
+    const { recommendedEyeWidth, recommendedEyeHeight } = this[P_DEVICE];
+    if (recommendedEyeWidth && recommendedEyeHeight) {
+      return { width: recommendedEyeWidth, height: recommendedEyeHeight };
+    }
+    return undefined;
   }
 
   grantOfferedSession(): void {
