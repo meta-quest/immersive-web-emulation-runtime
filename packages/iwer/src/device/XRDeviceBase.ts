@@ -90,6 +90,13 @@ import {
   XRProjectionLayer,
   XRWebGLSubImage,
 } from '../layers/XRProjectionLayer.js';
+import {
+  XRGPUBinding,
+  XRGPUProjectionLayer,
+  XRGPUSubImage,
+  type XRGPUDeviceLike,
+} from '../gpu/XRGPUBinding.js';
+import { XRGPUFrameInspector } from '../gpu/XRGPUFrameInspector.js';
 import { XRCylinderLayer, XRQuadLayer } from '../layers/XRContentLayer.js';
 import {
   calculateVisibilityMaskBounds,
@@ -111,6 +118,7 @@ export type WebXRFeature =
   | 'gaze-tracking'
   | 'eye-tracking'
   | 'depth-sensing'
+  | 'webgpu'
   // WebXR Layers and Quest Browser's startup foveation levels (host mode)
   | 'layers'
   | 'high-fixed-foveation-level'
@@ -132,6 +140,10 @@ export interface XRDeviceConfig {
   userAgent: string;
   /** Optional per-eye angular mask used to preview a narrower headset FOV. */
   visibilityMask?: XRVisibilityMask;
+  /** Optional recommended per-eye swapchain width in pixels (at scaleFactor=1). */
+  recommendedEyeWidth?: number;
+  /** Optional recommended per-eye swapchain height in pixels (at scaleFactor=1). */
+  recommendedEyeHeight?: number;
 }
 
 export interface XRDeviceOptions {
@@ -145,6 +157,20 @@ export interface XRDeviceOptions {
   visibilityMask: XRVisibilityMask | null;
   /** Whether a configured visibility mask starts enabled. */
   visibilityMaskEnabled: boolean;
+  /**
+   * When true (or when rendering to an XRGPUProjectionLayer), derive per-eye
+   * asymmetric projection matrices directly from the device's visibilityMask.
+   */
+  asymmetricProjectionEnabled: boolean;
+  /**
+   * Emulate WebGPU multiview (`view-instancing`) capability in XRGPUBinding
+   * even when the host browser GPUDevice does not expose the native extension.
+   */
+  emulateMultiview: boolean;
+  /**
+   * Emulate WebGPU multiview MSAA (`multisample-array`) capability in XRGPUBinding.
+   */
+  emulateMultiviewMSAA: boolean;
   /**
    * Whether immersive sessions clear the base layer at the start of every
    * frame. Defaults to `true`. See {@link XRDeviceBase.frameClearEnabled}.
@@ -327,7 +353,12 @@ export class XRDeviceBase {
     shouldDrawEnvironment: (() => boolean) | null;
     visibilityMask?: XRVisibilityMask;
     visibilityMaskEnabled: boolean;
+    asymmetricProjectionEnabled: boolean;
+    emulateMultiview: boolean;
+    emulateMultiviewMSAA: boolean;
     visibilityMaskCanvas?: HTMLCanvasElement;
+    recommendedEyeWidth?: number;
+    recommendedEyeHeight?: number;
     controllers: { [key in XRHandedness]?: XRController };
     hands: { [key in XRHandedness]?: XRHandInput };
     gaze?: XRGazeInput;
@@ -503,7 +534,13 @@ export class XRDeviceBase {
       visibilityMaskEnabled:
         Boolean(visibilityMask) &&
         (deviceOptions.visibilityMaskEnabled ?? true),
+      asymmetricProjectionEnabled:
+        deviceOptions.asymmetricProjectionEnabled ?? false,
+      emulateMultiview: deviceOptions.emulateMultiview ?? false,
+      emulateMultiviewMSAA: deviceOptions.emulateMultiviewMSAA ?? false,
       visibilityMaskCanvas,
+      recommendedEyeWidth: deviceConfig.recommendedEyeWidth,
+      recommendedEyeHeight: deviceConfig.recommendedEyeHeight,
       controllers,
       hands,
       gaze,
@@ -1035,6 +1072,14 @@ export class XRDeviceBase {
       setGlobal('XRMediaBinding', undefined);
     }
     setGlobal('XRWebGLBinding', XRWebGLBinding);
+    setGlobal('XRGPUBinding', XRGPUBinding);
+    setGlobal('XRGPUSubImage', XRGPUSubImage);
+    setGlobal('XRGPUProjectionLayer', XRGPUProjectionLayer);
+    setGlobal('XRGPUFrameInspector', XRGPUFrameInspector);
+    if (!polyfillLayers) {
+      setGlobal('XRCompositionLayer', XRCompositionLayer);
+      setGlobal('XRProjectionLayer', XRProjectionLayer);
+    }
   }
 
   /** The host backend in host mode, undefined when emulating. */
@@ -1377,6 +1422,44 @@ export class XRDeviceBase {
 
   get name() {
     return this[P_DEVICE].name;
+  }
+
+  get recommendedEyeResolution():
+    | { width: number; height: number }
+    | undefined {
+    const { recommendedEyeWidth, recommendedEyeHeight } = this[P_DEVICE];
+    if (recommendedEyeWidth && recommendedEyeHeight) {
+      return { width: recommendedEyeWidth, height: recommendedEyeHeight };
+    }
+    return undefined;
+  }
+
+  get asymmetricProjectionEnabled(): boolean {
+    return this[P_DEVICE].asymmetricProjectionEnabled;
+  }
+
+  set asymmetricProjectionEnabled(value: boolean) {
+    this[P_DEVICE].asymmetricProjectionEnabled = Boolean(value);
+  }
+
+  get emulateMultiview(): boolean {
+    return this[P_DEVICE].emulateMultiview;
+  }
+
+  set emulateMultiview(value: boolean) {
+    this[P_DEVICE].emulateMultiview = Boolean(value);
+  }
+
+  get emulateMultiviewMSAA(): boolean {
+    return this[P_DEVICE].emulateMultiviewMSAA;
+  }
+
+  set emulateMultiviewMSAA(value: boolean) {
+    this[P_DEVICE].emulateMultiviewMSAA = Boolean(value);
+  }
+
+  createGPUInspector(gpuDevice: XRGPUDeviceLike): XRGPUFrameInspector {
+    return new XRGPUFrameInspector(gpuDevice);
   }
 
   grantOfferedSession(): void {

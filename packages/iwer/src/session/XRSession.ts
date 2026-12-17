@@ -13,6 +13,7 @@ import {
   P_DEVICE,
   P_FRAME,
   P_GAMEPAD,
+  P_GPU_PROJECTION_LAYER,
   P_HIT_TEST,
   P_HOST_INPUT,
   P_MESH,
@@ -56,6 +57,7 @@ import {
 } from '../events/XRSessionEvent.js';
 import { XRSpace, XRSpaceUtils } from '../spaces/XRSpace.js';
 
+import { computeAsymmetricProjectionMatrix } from '../device/XRVisibilityMask.js';
 import { XREye } from '../views/XRView.js';
 import { XRRigidTransform } from '../primitives/XRRigidTransform.js';
 import { XRFrame } from '../frameloop/XRFrame.js';
@@ -329,11 +331,15 @@ export class XRSession extends EventTarget {
         }
 
         const baseLayer = this[P_SESSION].renderState.baseLayer;
-        if (baseLayer === null) {
+        const activeLayers = this[P_SESSION].renderState.layers;
+        const gpuProjectionLayer =
+          activeLayers?.find((layer) => P_GPU_PROJECTION_LAYER in layer) ??
+          null;
+        if (baseLayer === null && gpuProjectionLayer === null) {
           return;
         }
-        const context = baseLayer.context;
-        const canvas = context.canvas;
+        const context = baseLayer ? baseLayer.context : null;
+        const canvas = context ? context.canvas : null;
 
         /**
          * This code snippet is designed to clear the buffers attached to an opaque framebuffer
@@ -367,6 +373,7 @@ export class XRSession extends EventTarget {
          * that property for when this is safe.
          */
         if (
+          context &&
           this[P_SESSION].mode != 'inline' &&
           this[P_SESSION].device.frameClearEnabled
         ) {
@@ -399,22 +406,74 @@ export class XRSession extends EventTarget {
 
         // Calculate projection matrices
         const { depthNear, depthFar } = this[P_SESSION].renderState;
-        const { width, height } = canvas;
+        const gpuLayerState = gpuProjectionLayer
+          ? (
+              gpuProjectionLayer as unknown as {
+                [P_GPU_PROJECTION_LAYER]: {
+                  eyeWidth: number;
+                  eyeHeight: number;
+                };
+              }
+            )[P_GPU_PROJECTION_LAYER]
+          : null;
+        const isWebGPUSession =
+          gpuLayerState !== null ||
+          this[P_SESSION].enabledFeatures.includes('webgpu');
+        const width = canvas ? canvas.width : (gpuLayerState?.eyeWidth ?? 1280);
+        const height = canvas
+          ? canvas.height
+          : (gpuLayerState?.eyeHeight ?? 1280);
         if (this[P_SESSION].mode !== 'inline') {
-          const aspect =
-            (width * (this[P_SESSION].device.stereoEnabled ? 0.5 : 1.0)) /
-            height;
-          mat4.perspective(
-            this[P_SESSION].projectionMatrices[XREye.Left],
-            this[P_SESSION].device.fovy,
-            aspect,
-            depthNear,
-            depthFar,
-          );
-          mat4.copy(
-            this[P_SESSION].projectionMatrices[XREye.Right],
-            this[P_SESSION].projectionMatrices[XREye.Left],
-          );
+          const visibilityMask = this[P_SESSION].device.visibilityMask;
+          const useAsymmetric =
+            Boolean(visibilityMask) &&
+            (this[P_SESSION].device.asymmetricProjectionEnabled ||
+              gpuLayerState !== null);
+          if (useAsymmetric && visibilityMask) {
+            const depthRange = isWebGPUSession
+              ? 'zero-to-one'
+              : 'negative-one-to-one';
+            computeAsymmetricProjectionMatrix(
+              this[P_SESSION].projectionMatrices[XREye.Left],
+              visibilityMask.left,
+              depthNear,
+              depthFar,
+              depthRange,
+            );
+            computeAsymmetricProjectionMatrix(
+              this[P_SESSION].projectionMatrices[XREye.Right],
+              visibilityMask.right,
+              depthNear,
+              depthFar,
+              depthRange,
+            );
+          } else {
+            const aspect = gpuLayerState
+              ? gpuLayerState.eyeWidth / gpuLayerState.eyeHeight
+              : (width * (this[P_SESSION].device.stereoEnabled ? 0.5 : 1.0)) /
+                height;
+            if (isWebGPUSession) {
+              mat4.perspectiveZO(
+                this[P_SESSION].projectionMatrices[XREye.Left],
+                this[P_SESSION].device.fovy,
+                aspect,
+                depthNear,
+                depthFar,
+              );
+            } else {
+              mat4.perspective(
+                this[P_SESSION].projectionMatrices[XREye.Left],
+                this[P_SESSION].device.fovy,
+                aspect,
+                depthNear,
+                depthFar,
+              );
+            }
+            mat4.copy(
+              this[P_SESSION].projectionMatrices[XREye.Right],
+              this[P_SESSION].projectionMatrices[XREye.Left],
+            );
+          }
         } else {
           const aspect = width / height;
           mat4.perspective(
@@ -1026,6 +1085,30 @@ export class XRSession extends EventTarget {
       return;
     }
 
+    if (state.layers !== undefined) {
+      if (state.layers !== null && state.baseLayer) {
+        throw new TypeError(
+          'updateRenderState: set either baseLayer or layers, not both.',
+        );
+      }
+      if (state.layers !== null) {
+        for (let i = 0; i < state.layers.length; i++) {
+          const candidate = state.layers[i];
+          if (!(candidate instanceof XRCompositionLayer)) {
+            throw new TypeError(
+              `updateRenderState: layers[${i}] is not an XRCompositionLayer.`,
+            );
+          }
+          if (candidate[P_COMPOSITION_LAYER].session !== this) {
+            throw new DOMException(
+              `updateRenderState: layers[${i}] belongs to another XRSession.`,
+              'InvalidStateError',
+            );
+          }
+        }
+      }
+    }
+
     const compoundStateInit: XRRenderStateInit = {
       // Use nullish coalescing so legitimate 0 values (e.g.
       // inlineVerticalFieldOfView=0) are preserved instead of being dropped.
@@ -1033,6 +1116,10 @@ export class XRSession extends EventTarget {
         state.baseLayer ??
         this[P_SESSION].pendingRenderState?.baseLayer ??
         undefined,
+      layers:
+        state.layers !== undefined
+          ? (state.layers ?? [])
+          : this[P_SESSION].pendingRenderState?.layers,
       depthFar:
         state.depthFar ??
         this[P_SESSION].pendingRenderState?.depthFar ??

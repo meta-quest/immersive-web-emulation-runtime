@@ -19,10 +19,14 @@ export {
 } from './device/configs/headset/meta.js';
 export type {
   XRFieldOfView,
+  XRProjectionDepthRange,
   XRVisibilityMask,
   XRVisibilityMaskBounds,
 } from './device/XRVisibilityMask.js';
-export { calculateVisibilityMaskBounds } from './device/XRVisibilityMask.js';
+export {
+  calculateVisibilityMaskBounds,
+  computeAsymmetricProjectionMatrix,
+} from './device/XRVisibilityMask.js';
 
 // Host input (real tracking driving the input sources; see HOST-INPUT.md)
 export {
@@ -258,6 +262,36 @@ export type { GazeTrackingFeature } from './device/XRGazeInput.js';
 
 // Layers
 export { XRWebGLLayer, XRLayer } from './layers/XRWebGLLayer.js';
+
+// WebGPU Binding
+export {
+  XRGPUBinding,
+  XRGPUProjectionLayer,
+  XRGPUSubImage,
+  XRGPU_TEXTURE_USAGE,
+} from './gpu/XRGPUBinding.js';
+export type {
+  XRGPUDeviceLike,
+  XRGPUProjectionLayerInit,
+  XRGPUTextureDescriptorLike,
+  XRGPUTextureLike,
+  XRGPUTextureViewDescriptorLike,
+} from './gpu/XRGPUBinding.js';
+export {
+  XRGPUFrameInspector,
+  STEREO_ARRAY_BLIT_WGSL,
+  STEREO_2D_BLIT_WGSL,
+  XRGPU_BUFFER_USAGE,
+  XRGPU_MAP_MODE_READ,
+  alignBytesPerRow,
+} from './gpu/XRGPUFrameInspector.js';
+export type {
+  EyePixelReadback,
+  StereoEyeComparison,
+  XRGPUCanvasContextLike,
+  XRGPUCommandEncoderLike,
+  XRGPUStagingBufferLike,
+} from './gpu/XRGPUFrameInspector.js';
 
 // Planes
 export { XRPlane, XRPlaneSet, NativePlane } from './planes/XRPlane.js';
