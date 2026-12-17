@@ -69,6 +69,7 @@ export interface XRGPUTextureDescriptorLike {
 
 export interface XRGPUDeviceLike {
   readonly features?: { has(feature: string): boolean };
+  readonly limits?: { readonly maxTextureDimension2D?: number };
   createTexture(descriptor: XRGPUTextureDescriptorLike): XRGPUTextureLike;
   createCommandEncoder?(descriptor?: { label?: string }): unknown;
   createBuffer?(descriptor: {
@@ -381,11 +382,22 @@ export class XRGPUBinding {
       throw new TypeError('scaleFactor must be a positive finite number.');
     }
     const scaleFactor = Math.max(0.25, Math.min(2.0, rawScale));
-    const eyeWidth = Math.max(1, Math.round(baseWidth * scaleFactor));
-    const eyeHeight = Math.max(1, Math.round(baseHeight * scaleFactor));
-
     const viewCount = 2;
     const textureType: XRTextureType = init.textureType ?? 'texture-array';
+    let eyeWidth = Math.max(1, Math.round(baseWidth * scaleFactor));
+    let eyeHeight = Math.max(1, Math.round(baseHeight * scaleFactor));
+    const maxDim = device.limits?.maxTextureDimension2D;
+    if (typeof maxDim === 'number' && Number.isFinite(maxDim) && maxDim > 0) {
+      const maxEyeWidth =
+        textureType === 'texture-array'
+          ? maxDim
+          : Math.floor(maxDim / viewCount);
+      if (eyeWidth > maxEyeWidth || eyeHeight > maxDim) {
+        const clampRatio = Math.min(maxEyeWidth / eyeWidth, maxDim / eyeHeight);
+        eyeWidth = Math.max(1, Math.floor(eyeWidth * clampRatio));
+        eyeHeight = Math.max(1, Math.floor(eyeHeight * clampRatio));
+      }
+    }
     const colorFormat = init.colorFormat ?? this.getPreferredColorFormat();
     const depthStencilFormat =
       init.depthStencilFormat === undefined

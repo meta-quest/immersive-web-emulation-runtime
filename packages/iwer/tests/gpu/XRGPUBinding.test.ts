@@ -28,12 +28,15 @@ interface MockTexture extends XRGPUTextureLike {
   destroyed: boolean;
 }
 
-function createMockGPUDevice(): {
+function createMockGPUDevice(limits?: {
+  readonly maxTextureDimension2D?: number;
+}): {
   device: XRGPUDeviceLike;
   textures: MockTexture[];
 } {
   const textures: MockTexture[] = [];
   const device: XRGPUDeviceLike = {
+    limits,
     createTexture(descriptor: XRGPUTextureDescriptorLike): XRGPUTextureLike {
       const tex: MockTexture = {
         descriptor,
@@ -87,12 +90,75 @@ describe('XRGPUBinding and XRGPUProjectionLayer', () => {
       navigator.xr!.requestSession('inline', { requiredFeatures: ['webgpu'] }),
     ).rejects.toThrow();
 
+    await expect(
+      navigator.xr!.requestSession('inline', {
+        requiredFeatures: ['webgpu', 'layers'],
+      }),
+    ).rejects.toThrow();
+
+    // Non-host WebGL sessions must still reject 'layers' because XRWebGLBinding
+    // does not expose createProjectionLayer outside host mode.
+    await expect(
+      navigator.xr!.requestSession('immersive-vr', {
+        requiredFeatures: ['layers'],
+      }),
+    ).rejects.toThrow();
+
     const session = await navigator.xr!.requestSession('immersive-vr', {
-      requiredFeatures: ['webgpu'],
+      requiredFeatures: ['webgpu', 'layers'],
     });
     expect(session.enabledFeatures).toContain('webgpu');
+    expect(session.enabledFeatures).toContain('layers');
     await session.end();
 
+    const optSession = await navigator.xr!.requestSession('immersive-vr', {
+      optionalFeatures: ['webgpu', 'layers'],
+    });
+    expect(optSession.enabledFeatures).toContain('webgpu');
+    expect(optSession.enabledFeatures).toContain('layers');
+    await optSession.end();
+
+    device.uninstallRuntime();
+  });
+
+  test('clamps projection layer dimensions to device.limits.maxTextureDimension2D', async () => {
+    const device = new XRDevice(metaQuest3);
+    device.installRuntime({ polyfillLayers: false });
+    const { device: gpuDevice } = createMockGPUDevice({
+      maxTextureDimension2D: 8192,
+    });
+    const session = await navigator.xr!.requestSession('immersive-vr', {
+      requiredFeatures: ['webgpu', 'layers'],
+    });
+    const binding = new XRGPUBinding(session as any, gpuDevice);
+
+    // metaQuest3 at scaleFactor 2.0 is 4128x4416 per eye -> 8256x4416 side-by-side,
+    // which exceeds maxTextureDimension2D=8192 and must clamp proportionally to 8192x4381.
+    const sideBySide = binding.createProjectionLayer({
+      textureType: 'texture',
+      scaleFactor: 2.0,
+    });
+    expect(sideBySide.textureWidth).toBeLessThanOrEqual(8192);
+    expect(sideBySide.textureWidth).toBe(8192);
+    expect(sideBySide.textureHeight).toBeLessThanOrEqual(8192);
+    expect(sideBySide.textureHeight).toBe(Math.floor(4416 * (4096 / 4128)));
+    sideBySide.destroy();
+
+    // texture-array clamps per eye against maxTextureDimension2D directly.
+    const { device: smallGpuDevice } = createMockGPUDevice({
+      maxTextureDimension2D: 2048,
+    });
+    const smallBinding = new XRGPUBinding(session as any, smallGpuDevice);
+    const arrayed = smallBinding.createProjectionLayer({
+      textureType: 'texture-array',
+      scaleFactor: 1.0,
+    });
+    expect(arrayed.textureWidth).toBeLessThanOrEqual(2048);
+    expect(arrayed.textureHeight).toBe(2048);
+    expect(arrayed.textureArrayLength).toBe(2);
+    arrayed.destroy();
+
+    await session.end();
     device.uninstallRuntime();
   });
 
