@@ -59,13 +59,28 @@ export class XRSystem extends EventTarget {
         // a host that declares its depth sensing also needs a usage and a
         // data format the page accepts (WebXR Depth Sensing)
         const hostDepth = this[P_SYSTEM].device[P_DEVICE].host?.depthSensing;
+        // A WebGPU XR session renders exclusively through XRGPUBinding /
+        // XRGPUProjectionLayer (there is no XRWebGLLayer), so whenever the
+        // device supports 'webgpu' and the session requests it, the 'layers'
+        // feature must also be accepted for that session without advertising
+        // WebGL layers on non-host WebGL sessions.
+        const isWebGPUSessionRequest =
+          mode !== 'inline' &&
+          supportedFeatures.includes('webgpu') &&
+          (requiredFeatures.includes('webgpu') ||
+            optionalFeatures.includes('webgpu'));
         const isFeatureSupported = (feature: WebXRFeature): boolean =>
           isGazeTrackingFeature(feature)
             ? supportsGazeTracking(supportedFeatures)
-            : supportedFeatures.includes(feature) &&
-              (feature !== 'depth-sensing' ||
-                !hostDepth ||
-                negotiateHostDepth(options.depthSensing, hostDepth) !== null);
+            : feature === 'webgpu'
+              ? mode !== 'inline' && supportedFeatures.includes(feature)
+              : feature === 'layers' && isWebGPUSessionRequest
+                ? true
+                : supportedFeatures.includes(feature) &&
+                  (feature !== 'depth-sensing' ||
+                    !hostDepth ||
+                    negotiateHostDepth(options.depthSensing, hostDepth) !==
+                      null);
 
         // Check if all required features are supported
         const allRequiredSupported = requiredFeatures.every(isFeatureSupported);

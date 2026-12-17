@@ -37,5 +37,7 @@ export const P_COMPOSITION_LAYER = Symbol('@iwer/xr-composition-layer');
 export const P_PROJECTION_LAYER = Symbol('@iwer/xr-projection-layer');
 export const P_CONTENT_LAYER = Symbol('@iwer/xr-content-layer');
 export const P_WEBGL_BINDING = Symbol('@iwer/xr-webgl-binding');
+export const P_GPU_BINDING = Symbol('@iwer/xr-gpu-binding');
+export const P_GPU_PROJECTION_LAYER = Symbol('@iwer/xr-gpu-projection-layer');
 export const P_HOST_INPUT = Symbol('@iwer/xr-host-input');
 export const P_BOUNDED_REF_SPACE = Symbol('@iwer/xr-bounded-reference-space');
