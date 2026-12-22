@@ -1,5 +1,7 @@
 # @iwer/extension-bridge
 
+## 2.10.0
+
 ## 2.9.2
 
 ## 2.9.1

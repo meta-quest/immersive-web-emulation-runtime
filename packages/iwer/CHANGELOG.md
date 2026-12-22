@@ -1,5 +1,13 @@
 # iwer
 
+## 2.10.0
+
+### Minor Changes
+
+- 26e4db8: Emulate the WebXR/WebGPU binding. Emulated sessions grant a requested `webgpu` feature for immersive sessions when `navigator.gpu` exists (independent of the device config), and never grant `layers` alongside it: a required `webgpu` drops an optional `layers` (and rejects a required one), a required `layers` drops an optional `webgpu`, and when both are optional `webgpu` wins. `installRuntime` installs `XRGPUBinding` and `XRGPUSubImage` (replacing a browser's own `XRGPUBinding`, which cannot bind an emulated session). `XRGPUBinding.createProjectionLayer` accepts the preferred canvas format, its `-srgb` variant and `rgba16float`, and returns a projection layer backed by a two-layer GPU texture array, one eye per layer; IWER presents it in a canvas of its own after the frame callbacks, both eyes side by side in stereo (the per-eye size is fixed at creation, so toggling stereo afterwards letterboxes or pillarboxes the view until the layer is recreated), and destroys the layer's textures when the session ends. This lets three.js `WebGPURenderer` (r187+) render emulated XR sessions on its WebGPU backend. As an IWER extension, `XRGPUProjectionLayer.presentationCanvas` exposes the canvas IWER presents the layer in (useful for screenshots and tests); it is not part of the WebXR API.
+
+  Use `device.supportsWebGPUXR` after `installRuntime()` to check whether this device can bind immersive WebGPU sessions. The package version and the browser’s own `XRGPUBinding` do not establish support.
+
 ## 2.9.2
 
 ## 2.9.1
