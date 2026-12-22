@@ -48,6 +48,7 @@
     "release:stage": "node release/stage-package.mjs",
     "prepublishOnly": "pnpm run build && node release/prepublish.mjs",
     "release:ready": "node release/prepublish.mjs --check",
+    "prepack": "node release/prepublish.mjs --pack",
     "postpack": "node release/prepublish.mjs --restore"
   },
   "engines": {

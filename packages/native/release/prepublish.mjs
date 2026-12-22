@@ -12,6 +12,10 @@
 //                                           there and the package passes every staged-package check
 //   node release/prepublish.mjs             prepublishOnly: the same checks, then the template goes into
 //                                           packager/templates.json ("bundled") so the tarball carries it
+//   node release/prepublish.mjs --pack      prepack (`pnpm pack`, build:tgz): with the template present, the same as
+//                                           prepublishOnly, so a packed tarball that carries the APK always names it
+//                                           in packager/templates.json; without one it packs as before and warns
+//                                           that the tarball cannot be published
 //   node release/prepublish.mjs --restore   postpack: packager/templates.json back to the tree's "bundled": null
 //
 // The template comes from release/build-release.sh on a machine with the Android NDK and the prebuilt V8
@@ -45,11 +49,17 @@ function fail(message) {
   process.exit(1);
 }
 
-/** The template to publish: IWN_TEMPLATE_APK, else prebuilt/iwer-native-template.apk. */
-function templateFile() {
+/**
+ * The template to publish: IWN_TEMPLATE_APK, else prebuilt/iwer-native-template.apk. With `optional`, no template
+ * returns null instead of failing (prepack in a checkout without a release build); a named IWN_TEMPLATE_APK that
+ * is missing still fails.
+ */
+function templateFile({ optional = false } = {}) {
   const file = process.env.IWN_TEMPLATE_APK
     ? path.resolve(process.env.IWN_TEMPLATE_APK)
     : path.join(PKG, BUNDLED_TEMPLATE_PATH);
+  if (!existsSync(file) && optional && !process.env.IWN_TEMPLATE_APK)
+    return null;
   if (!existsSync(file))
     fail(
       `no template APK at ${file}. Build it with release/build-release.sh at this commit (RELEASE.md), then copy ` +
@@ -89,16 +99,27 @@ async function check(apk) {
 }
 
 const { values } = parseArgs({
-  options: { check: { type: 'boolean' }, restore: { type: 'boolean' } },
+  options: {
+    check: { type: 'boolean' },
+    pack: { type: 'boolean' },
+    restore: { type: 'boolean' },
+  },
 });
+// 2.9.1 went out from a plain `pnpm pack`: the tarball carried prebuilt/ but "bundled" was null, so `iwer-native
+// pack` without --template could not find its template. prepack now bundles whenever the APK would be packed.
+const apk = values.restore ? null : templateFile({ optional: values.pack });
 if (values.restore) {
   const json = JSON.parse(readFileSync(TEMPLATES, 'utf8'));
   if (json.bundled !== null) {
     json.bundled = null;
     writeFileSync(TEMPLATES, `${JSON.stringify(json, null, 2)}\n`);
   }
+} else if (!apk) {
+  process.stderr.write(
+    `prepublish: no template APK at ${BUNDLED_TEMPLATE_PATH}; this tarball has no bundled template and must not be ` +
+      `published (RELEASE.md: build it with release/build-release.sh, or publish with pnpm release)\n`,
+  );
 } else {
-  const apk = templateFile();
   const bundled = await check(apk);
   if (!values.check) {
     const dest = path.join(PKG, BUNDLED_TEMPLATE_PATH);

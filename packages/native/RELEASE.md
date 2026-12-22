@@ -314,7 +314,11 @@ the template must be there, be a release build whose runtime version is this pac
 with it bundled must pass every staged-package check (section 3). When it fails, nothing in the group publishes.
 While `changeset publish` packs @iwer/native, `prepublishOnly` records the template in `packager/templates.json`
 (`"bundled"`, with its sha256 and size) so the tarball carries it, and `postpack` puts the tree's `"bundled": null`
-back. The tree never holds the binary or its checksum.
+back. The tree never holds the binary or its checksum. `prepack` does the same for a plain `pnpm pack` (and
+`pnpm build:tgz`) whenever the template is present, and refuses a template from another version. Without one it
+packs a tarball with no template and warns that it must not be published: 2.9.1 went out from such a `pnpm pack`
+with the APK inside but `"bundled": null`, so `iwer-native pack` needed `--template`. Publish only with
+`pnpm release` or the tarball `release/build-release.sh --pack` writes.
 
 If something goes wrong after publishing: `npm deprecate @iwer/native@<version> "<reason>"`. Within 72 hours,
 `npm unpublish @iwer/native@<version>` is possible, but that version number can never be reused.

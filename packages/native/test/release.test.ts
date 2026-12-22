@@ -78,6 +78,7 @@ describe('package shape', () => {
       pkg.scripts.prepublishOnly,
       'pnpm run build && node release/prepublish.mjs',
     );
+    assert.equal(pkg.scripts.prepack, 'node release/prepublish.mjs --pack');
     assert.equal(pkg.scripts.postpack, 'node release/prepublish.mjs --restore');
     assert.equal(
       pkg.scripts['release:ready'],
@@ -785,6 +786,33 @@ describe('release/prepublish.mjs (pnpm release)', () => {
     assert.match(r.stderr, /no template APK at .*no-such-template\.apk/);
     assert.match(r.stderr, /release\/build-release\.sh/);
   });
+
+  test('--pack fails when a named IWN_TEMPLATE_APK is missing', () => {
+    const r = run(['--pack'], {
+      IWN_TEMPLATE_APK: path.join(os.tmpdir(), 'no-such-template.apk'),
+    });
+    assert.equal(r.status, 1);
+    assert.match(r.stderr, /no template APK at .*no-such-template\.apk/);
+  });
+
+  test(
+    '--pack without a template packs as before and warns the tarball is not publishable',
+    { skip: existsSync(path.join(root, 'prebuilt/iwer-native-template.apk')) },
+    () => {
+      const file = path.join(root, 'packager/templates.json');
+      const before = readFileSync(file, 'utf8');
+      const env = { ...process.env };
+      delete env.IWN_TEMPLATE_APK;
+      const r = spawnSync(
+        process.execPath,
+        [path.join(root, 'release/prepublish.mjs'), '--pack'],
+        { encoding: 'utf8', env },
+      );
+      assert.equal(r.status, 0, r.stderr);
+      assert.match(r.stderr, /must not be published/);
+      assert.equal(readFileSync(file, 'utf8'), before);
+    },
+  );
 
   test('--restore leaves the tree\'s "bundled": null alone', () => {
     const file = path.join(root, 'packager/templates.json');
