@@ -330,6 +330,44 @@ describe('host mode', () => {
       device.uninstallRuntime();
     });
 
+    test('a host never claims or grants WebGPU sessions, even with navigator.gpu', async () => {
+      const nav = navigator as { gpu?: unknown };
+      nav.gpu = { getPreferredCanvasFormat: () => 'rgba8unorm' };
+      try {
+        class OwnXRGPUBinding {}
+        for (const own of [undefined, OwnXRGPUBinding]) {
+          const globalObject: Record<string, unknown> = own
+            ? { XRGPUBinding: own }
+            : {};
+          const device = new XRDevice(
+            // not even when the host's own feature list names it
+            {
+              ...testHost,
+              supportedFeatures: [...testHost.supportedFeatures, 'webgpu'],
+            },
+            { host: makeBackend().backend },
+          );
+          device.installRuntime({ globalObject });
+          expect(device.supportsWebGPUXR).toBe(false);
+          expect(globalObject.XRGPUBinding).toBe(own);
+          await expect(
+            navigator.xr!.requestSession('immersive-vr', {
+              requiredFeatures: ['webgpu'],
+            }),
+          ).rejects.toMatchObject({ name: 'NotSupportedError' });
+          // an optional webgpu is dropped and does not cost the session layers
+          const session = await navigator.xr!.requestSession('immersive-vr', {
+            optionalFeatures: ['webgpu', 'layers'],
+          });
+          expect(session.enabledFeatures).not.toContain('webgpu');
+          expect(session.enabledFeatures).toContain('layers');
+          device.uninstallRuntime();
+        }
+      } finally {
+        delete nav.gpu;
+      }
+    });
+
     test('only host mode installs an XRWebGLBinding that can create projection layers', () => {
       const hostGlobals: Record<string, unknown> = {};
       new XRDevice(testHost, { host: makeBackend().backend }).installRuntime({

@@ -17,9 +17,11 @@ export class XRRenderState {
     depthFar: number;
     inlineVerticalFieldOfView: number | null;
     baseLayer: XRWebGLLayer | null;
-    // WebXR Layers. Stays undefined unless a host-mode session sets it: IWSDK
-    // and three.js treat a defined `layers` attribute as "this runtime
-    // supports layers", which the emulator does not.
+    // WebXR Layers. Stays undefined unless a host-mode session or an emulated
+    // 'webgpu' session (XRGPUBinding projection layers) sets it: IWSDK and
+    // three.js treat a defined `layers` attribute as "this runtime supports
+    // layers". Emulated 'webgpu' sessions are therefore never granted the
+    // 'layers' feature, which would promise quad and cylinder layers.
     layers: readonly XRCompositionLayer[] | undefined;
     // Meta extension: the page promises to cover every pixel, so an
     // immersive-ar compositor need not show the camera feed underneath.

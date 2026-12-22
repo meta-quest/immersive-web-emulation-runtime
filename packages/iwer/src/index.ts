@@ -258,6 +258,12 @@ export type { GazeTrackingFeature } from './device/XRGazeInput.js';
 
 // Layers
 export { XRWebGLLayer, XRLayer } from './layers/XRWebGLLayer.js';
+export {
+  XRGPUBinding,
+  XRGPUProjectionLayer,
+  XRGPUSubImage,
+  type XRGPUProjectionLayerInit,
+} from './layers/XRGPUBinding.js';
 
 // Planes
 export { XRPlane, XRPlaneSet, NativePlane } from './planes/XRPlane.js';

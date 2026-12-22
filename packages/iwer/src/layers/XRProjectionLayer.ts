@@ -110,8 +110,9 @@ const FIXED_ATTRIBUTES: ReadonlyArray<
 const ignoreWrite = () => {};
 
 /**
- * WebXR Layers `XRCompositionLayer`. IWER offers projection layers only, and
- * only in host mode; the host's compositor presents them.
+ * WebXR Layers `XRCompositionLayer`. IWER offers projection layers only: in
+ * host mode the host's compositor presents them, and emulated 'webgpu'
+ * sessions present XRGPUBinding projection layers (see XRGPUBinding.ts).
  */
 export class XRCompositionLayer extends XRLayer {
   [P_COMPOSITION_LAYER]: {

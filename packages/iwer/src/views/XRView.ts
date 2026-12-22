@@ -8,6 +8,7 @@
 import { P_VIEW } from '../private.js';
 import { XRRigidTransform } from '../primitives/XRRigidTransform.js';
 import { XRSession } from '../session/XRSession.js';
+import type { XRFrame } from '../frameloop/XRFrame.js';
 
 export enum XREye {
   None = 'none',
@@ -23,6 +24,9 @@ export class XRView {
     recommendedViewportScale: number | null;
     requestedViewportScale: number;
     session: XRSession;
+    // the frame whose getViewerPose made this view (host mode reuses views
+    // across frames and leaves it null)
+    frame: XRFrame | null;
   };
 
   constructor(
@@ -30,6 +34,7 @@ export class XRView {
     projectionMatrix: Float32Array,
     transform: XRRigidTransform,
     session: XRSession,
+    frame: XRFrame | null = null,
   ) {
     this[P_VIEW] = {
       eye,
@@ -38,6 +43,7 @@ export class XRView {
       recommendedViewportScale: null,
       requestedViewportScale: 1.0,
       session,
+      frame,
     };
   }
 

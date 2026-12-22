@@ -13,6 +13,7 @@ import {
   P_DEVICE,
   P_FRAME,
   P_GAMEPAD,
+  P_GPU_LAYER,
   P_HIT_TEST,
   P_HOST_INPUT,
   P_MESH,
@@ -69,6 +70,7 @@ import { XRHostSession } from '../host/XRHostSession.js';
 import { negotiateHostDepth } from '../host/depth.js';
 import { truncateArray } from '../utils/arrays.js';
 import { XRCompositionLayer } from '../layers/XRProjectionLayer.js';
+import { XRGPUProjectionLayer } from '../layers/XRGPUBinding.js';
 import { mat4 } from 'gl-matrix';
 
 export type XRVisibilityState = 'visible' | 'visible-blurred' | 'hidden';
@@ -179,6 +181,12 @@ export class XRSession extends EventTarget {
     hasDepth: boolean;
     hasHitTest: boolean;
     hasGazeTracking: boolean;
+    // WebXR/WebGPU binding: the session renders through XRGPUBinding layers
+    isWebGPU: boolean;
+    // the XRGPUBinding projection layer IWER presents (webgpu sessions only)
+    gpuLayer: XRGPUProjectionLayer | null;
+    // every XRGPUBinding layer created for this session, destroyed at end
+    gpuLayers: Set<XRGPUProjectionLayer>;
     // cached immutable copy of device.supportedFrameRates
     supportedFrameRates: Float32Array;
     isSystemKeyboardSupported: boolean;
@@ -196,6 +204,8 @@ export class XRSession extends EventTarget {
     currentFrameCallbacks: CallbackData[] | null;
     // actual frameloop of the device this is running on
     onDeviceFrame: () => void;
+    // picks the XRGPUBinding layer to present from renderState.layers
+    applyGPULayer: () => void;
     shouldDrawEnvironment: () => boolean;
     deviceFrameHandle?: number;
     // render state
@@ -283,6 +293,9 @@ export class XRSession extends EventTarget {
       hasGazeTracking:
         enabledFeatures.includes('gaze-tracking') ||
         enabledFeatures.includes('eye-tracking'),
+      isWebGPU: enabledFeatures.includes('webgpu'),
+      gpuLayer: null,
+      gpuLayers: new Set(),
       supportedFrameRates: new Float32Array(device.supportedFrameRates),
       isSystemKeyboardSupported: false,
       ended: false,
@@ -326,14 +339,14 @@ export class XRSession extends EventTarget {
           this[P_SESSION].device[P_DEVICE].onBaseLayerSet(
             this[P_SESSION].renderState.baseLayer,
           );
+          this[P_SESSION].applyGPULayer();
         }
 
         const baseLayer = this[P_SESSION].renderState.baseLayer;
-        if (baseLayer === null) {
+        const gpuLayer = this[P_SESSION].gpuLayer;
+        if (baseLayer === null && gpuLayer === null) {
           return;
         }
-        const context = baseLayer.context;
-        const canvas = context.canvas;
 
         /**
          * This code snippet is designed to clear the buffers attached to an opaque framebuffer
@@ -367,9 +380,11 @@ export class XRSession extends EventTarget {
          * that property for when this is safe.
          */
         if (
+          baseLayer &&
           this[P_SESSION].mode != 'inline' &&
           this[P_SESSION].device.frameClearEnabled
         ) {
+          const context = baseLayer.context;
           const currentClearColor = context.getParameter(
             context.COLOR_CLEAR_VALUE,
           );
@@ -395,14 +410,24 @@ export class XRSession extends EventTarget {
           );
           context.clearDepth(currentClearDepth);
           context.clearStencil(currentClearStencil);
+        } else if (gpuLayer && this[P_SESSION].device.frameClearEnabled) {
+          // the same clear for an XRGPUBinding layer (immersive only)
+          gpuLayer[P_GPU_LAYER].clear();
         }
 
         // Calculate projection matrices
         const { depthNear, depthFar } = this[P_SESSION].renderState;
-        const { width, height } = canvas;
+        // an XRGPUBinding layer gives each eye a texture of its own
+        const width = baseLayer
+          ? baseLayer.context.canvas.width
+          : gpuLayer!.textureWidth;
+        const height = baseLayer
+          ? baseLayer.context.canvas.height
+          : gpuLayer!.textureHeight;
         if (this[P_SESSION].mode !== 'inline') {
           const aspect =
-            (width * (this[P_SESSION].device.stereoEnabled ? 0.5 : 1.0)) /
+            (width *
+              (baseLayer && this[P_SESSION].device.stereoEnabled ? 0.5 : 1.0)) /
             height;
           mat4.perspective(
             this[P_SESSION].projectionMatrices[XREye.Left],
@@ -504,9 +529,39 @@ export class XRSession extends EventTarget {
           sem!.draw!();
         }
 
+        // XRGPUBinding: show what the callbacks rendered into the layer
+        if (gpuLayer && !this[P_SESSION].ended) {
+          try {
+            gpuLayer[P_GPU_LAYER].present(this[P_SESSION].device.stereoEnabled);
+          } catch (err) {
+            console.error(err);
+          }
+        }
+
         // - Set frame’s active boolean to false.
         frame[P_FRAME].active = false;
         this[P_SESSION].activeFrame = null;
+      },
+      applyGPULayer: () => {
+        const session = this[P_SESSION];
+        if (!session.isWebGPU) return;
+        const layers = session.renderState.layers;
+        let gpuLayer: XRGPUProjectionLayer | null = null;
+        if (layers) {
+          for (let i = 0; i < layers.length; i++) {
+            const layer = layers[i];
+            if (layer instanceof XRGPUProjectionLayer) {
+              gpuLayer = layer;
+              break;
+            }
+          }
+        }
+        if (gpuLayer === session.gpuLayer) return;
+        session.gpuLayer?.[P_GPU_LAYER].release();
+        session.gpuLayer = gpuLayer;
+        session.device[P_DEVICE].onPresentationCanvasSet(
+          gpuLayer ? gpuLayer.presentationCanvas : null,
+        );
       },
       shouldDrawEnvironment: () => {
         // A callback that ended the session has no environment left to show.
@@ -865,6 +920,13 @@ export class XRSession extends EventTarget {
       teardown: () => {
         const session = this[P_SESSION];
         session.device[P_DEVICE].onSessionEnd();
+        session.gpuLayer?.[P_GPU_LAYER].release();
+        session.gpuLayer = null;
+        // a layer's textures do not outlive its session
+        for (const layer of [...session.gpuLayers]) {
+          layer.destroy();
+        }
+        session.gpuLayers.clear();
         // Tear down per-session state so it doesn't dangle after end.
         session.frameCallbacks.length = 0;
         session.currentFrameCallbacks = null;
@@ -1046,6 +1108,29 @@ export class XRSession extends EventTarget {
         this[P_SESSION].pendingRenderState?.inlineVerticalFieldOfView ??
         undefined,
     };
+    // A 'webgpu' session presents XRGPUBinding projection layers. Other
+    // emulated sessions keep `layers` undefined (see XRRenderState).
+    if (this[P_SESSION].isWebGPU) {
+      const requestedLayers = state.layers;
+      if (requestedLayers) {
+        for (let i = 0; i < requestedLayers.length; i++) {
+          const layer = requestedLayers[i];
+          if (!(layer instanceof XRGPUProjectionLayer)) {
+            throw new TypeError(
+              `updateRenderState: layers[${i}] is not an XRGPUBinding projection layer.`,
+            );
+          }
+          if (layer[P_COMPOSITION_LAYER].session !== this) {
+            throw new DOMException(
+              `updateRenderState: layers[${i}] belongs to another XRSession.`,
+              'InvalidStateError',
+            );
+          }
+        }
+      }
+      compoundStateInit.layers =
+        requestedLayers ?? this[P_SESSION].pendingRenderState?.layers;
+    }
 
     this[P_SESSION].pendingRenderState = new XRRenderState(
       compoundStateInit,

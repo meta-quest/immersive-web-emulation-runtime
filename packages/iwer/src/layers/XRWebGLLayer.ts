@@ -50,6 +50,12 @@ export class XRWebGLLayer extends XRLayer {
     if (session[P_SESSION].ended) {
       throw new DOMException('Session has ended', 'InvalidStateError');
     }
+    if (session[P_SESSION].isWebGPU) {
+      throw new DOMException(
+        'Cannot create an XRWebGLLayer with a WebGPU-based XRSession.',
+        'InvalidStateError',
+      );
+    }
 
     // TO-DO: Check that the context attribute has xrCompatible set to true
     // may require polyfilling the context and perhaps canvas.getContext

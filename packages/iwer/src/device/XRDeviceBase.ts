@@ -92,6 +92,11 @@ import {
 } from '../layers/XRProjectionLayer.js';
 import { XRCylinderLayer, XRQuadLayer } from '../layers/XRContentLayer.js';
 import {
+  XRGPUBinding,
+  XRGPUSubImage,
+  supportsWebGPUSessions,
+} from '../layers/XRGPUBinding.js';
+import {
   calculateVisibilityMaskBounds,
   type XRVisibilityMask,
 } from './XRVisibilityMask.js';
@@ -115,7 +120,11 @@ export type WebXRFeature =
   | 'layers'
   | 'high-fixed-foveation-level'
   | 'medium-fixed-foveation-level'
-  | 'low-fixed-foveation-level';
+  | 'low-fixed-foveation-level'
+  // WebXR/WebGPU binding: a requested 'webgpu' is granted for immersive
+  // sessions when navigator.gpu exists (emulator only), independent of the
+  // device config
+  | 'webgpu';
 
 export interface XRDeviceConfig {
   name: string;
@@ -342,6 +351,7 @@ export class XRDeviceBase {
     // runtime install/uninstall bookkeeping: descriptors captured at install
     // time so uninstallRuntime can best-effort restore the previous globals.
     installedGlobalObject: GlobalObjectRecord | null;
+    installedGPUBinding?: unknown;
     previousNavigatorXRDescriptor: PropertyDescriptor | null;
     previousUserAgentDescriptor: PropertyDescriptor | null;
     previousGlobals: Map<string, { existed: boolean; value: unknown }> | null;
@@ -368,6 +378,10 @@ export class XRDeviceBase {
     viewportCache: { [key in XREye]?: XRViewport };
     updateViews: () => void;
     onBaseLayerSet: (baseLayer: XRWebGLLayer | null) => void;
+    /** Puts IWER's XRGPUBinding presentation canvas on the page. */
+    onPresentationCanvasSet: (canvas: HTMLCanvasElement | null) => void;
+    /** Moves a canvas into canvasContainer (shared by the two above). */
+    attachCanvas: (canvas: HTMLCanvasElement) => void;
     onSessionEnd: () => void;
     onFrameStart: (frame: XRFrame) => void;
 
@@ -596,9 +610,28 @@ export class XRDeviceBase {
       },
       onBaseLayerSet: (baseLayer: XRWebGLLayer | null) => {
         if (!baseLayer || this[P_DEVICE].host) return;
-
-        // backup canvas data
         const canvas = baseLayer.context.canvas as HTMLCanvasElement;
+        this[P_DEVICE].attachCanvas(canvas);
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+      },
+      onPresentationCanvasSet: (canvas: HTMLCanvasElement | null) => {
+        if (!canvas || this[P_DEVICE].host) return;
+        // the session switched to another XRGPUBinding layer: swap the
+        // canvases in place (IWER owns both, so neither has a page parent)
+        const canvasData = this[P_DEVICE].canvasData;
+        if (canvasData && canvasData.canvas !== canvas) {
+          const zIndex = canvas.style.zIndex;
+          canvas.style.zIndex = Z_INDEX_APP_CANVAS.toString();
+          canvasData.canvas.replaceWith(canvas);
+          this[P_DEVICE].canvasData = { ...canvasData, canvas, zIndex };
+          return;
+        }
+        // the layer presenter sizes the canvas itself
+        this[P_DEVICE].attachCanvas(canvas);
+      },
+      attachCanvas: (canvas: HTMLCanvasElement) => {
+        // backup canvas data
         if (canvas.parentElement !== this[P_DEVICE].canvasContainer) {
           const devui = this[P_DEVICE].devui;
           if (devui) {
@@ -629,9 +662,6 @@ export class XRDeviceBase {
           }
           document.body.appendChild(this[P_DEVICE].canvasContainer);
         }
-
-        canvas.width = window.innerWidth;
-        canvas.height = window.innerHeight;
       },
       onSessionEnd: () => {
         this[P_DEVICE].remote?.onSessionEnd();
@@ -914,6 +944,7 @@ export class XRDeviceBase {
       { existed: boolean; descriptor: PropertyDescriptor | undefined }
     >();
     this[P_DEVICE].installedGlobalObject = globalObject;
+    this[P_DEVICE].installedGPUBinding = undefined;
     this[P_DEVICE].previousGlobals = previousGlobals;
     this[P_DEVICE].previousMakeXRCompatible = previousMakeXRCompatible;
 
@@ -972,6 +1003,9 @@ export class XRDeviceBase {
         value: globalObject[name],
       });
       globalObject[name] = value;
+      if (name === 'XRGPUBinding') {
+        this[P_DEVICE].installedGPUBinding = value;
+      }
     };
 
     setGlobal('XRSystem', XRSystem);
@@ -1035,6 +1069,11 @@ export class XRDeviceBase {
       setGlobal('XRMediaBinding', undefined);
     }
     setGlobal('XRWebGLBinding', XRWebGLBinding);
+    // WebXR/WebGPU binding. Always replaced: a browser's own XRGPUBinding
+    // (Chrome behind a flag) cannot bind an emulated session.
+    const webgpu = supportsWebGPUSessions(false);
+    setGlobal('XRGPUBinding', webgpu ? XRGPUBinding : undefined);
+    setGlobal('XRGPUSubImage', webgpu ? XRGPUSubImage : undefined);
   }
 
   /** The host backend in host mode, undefined when emulating. */
@@ -1109,6 +1148,7 @@ export class XRDeviceBase {
 
     this[P_DEVICE].xrSystem = null;
     this[P_DEVICE].installedGlobalObject = null;
+    this[P_DEVICE].installedGPUBinding = undefined;
     this[P_DEVICE].previousGlobals = null;
     this[P_DEVICE].previousMakeXRCompatible = null;
     this[P_DEVICE].previousNavigatorXRDescriptor = null;
@@ -1121,6 +1161,24 @@ export class XRDeviceBase {
 
   installSEM(semConstructor: SEMConstructor) {
     this[P_DEVICE].sem = new semConstructor(this as unknown as XRDevice);
+  }
+
+  /**
+   * Whether the active runtime can bind immersive WebGPU sessions. A browser
+   * can expose its own XRGPUBinding even when IWER only installed WebGL.
+   */
+  get supportsWebGPUXR(): boolean {
+    const { xrSystem, installedGlobalObject, installedGPUBinding, host } =
+      this[P_DEVICE];
+    return (
+      xrSystem !== null &&
+      Object.is(navigator.xr, xrSystem) &&
+      typeof installedGPUBinding === 'function' &&
+      installedGlobalObject?.XRGPUBinding === installedGPUBinding &&
+      (host
+        ? this.supportedFeatures.includes('webgpu')
+        : supportsWebGPUSessions(false))
+    );
   }
 
   get supportedSessionModes() {

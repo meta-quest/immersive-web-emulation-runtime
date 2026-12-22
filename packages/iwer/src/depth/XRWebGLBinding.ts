@@ -66,6 +66,12 @@ export class XRWebGLBinding {
   private _session: XRSession;
 
   constructor(session: XRSession, _context: WebGL2RenderingContext) {
+    if (session?.[P_SESSION]?.isWebGPU) {
+      throw new DOMException(
+        'Cannot create an XRWebGLBinding with a WebGPU-based XRSession.',
+        'InvalidStateError',
+      );
+    }
     this._session = session;
   }
 

@@ -21,6 +21,7 @@ import {
   isGazeTrackingFeature,
   supportsGazeTracking,
 } from '../device/XRGazeInput.js';
+import { supportsWebGPUSessions } from '../layers/XRGPUBinding.js';
 
 type SessionGrantConfig = {
   resolve: (value: XRSession) => void;
@@ -59,13 +60,36 @@ export class XRSystem extends EventTarget {
         // a host that declares its depth sensing also needs a usage and a
         // data format the page accepts (WebXR Depth Sensing)
         const hostDepth = this[P_SYSTEM].device[P_DEVICE].host?.depthSensing;
-        const isFeatureSupported = (feature: WebXRFeature): boolean =>
-          isGazeTrackingFeature(feature)
+        const webgpuSupported =
+          mode !== 'inline' &&
+          supportsWebGPUSessions(!!this[P_SYSTEM].device[P_DEVICE].host);
+        // An emulated 'webgpu' session gets projection layers only, so it
+        // must not promise WebXR Layers (quad/cylinder layers) as well. The
+        // conflict is decided by priority:
+        // - 'webgpu' required: grant it; 'layers' is dropped if optional and
+        //   the session is rejected if 'layers' is required too.
+        // - 'layers' required, 'webgpu' optional: don't grant 'webgpu' (a
+        //   WebGL session with layers).
+        // - both optional: 'webgpu' wins and 'layers' is dropped.
+        const webgpuRequested = [
+          ...requiredFeatures,
+          ...optionalFeatures,
+        ].includes('webgpu');
+        const webgpuGranted =
+          webgpuSupported &&
+          webgpuRequested &&
+          (requiredFeatures.includes('webgpu') ||
+            !requiredFeatures.includes('layers'));
+        const isFeatureSupported = (feature: WebXRFeature): boolean => {
+          if (feature === 'webgpu') return webgpuGranted;
+          if (feature === 'layers' && webgpuGranted) return false;
+          return isGazeTrackingFeature(feature)
             ? supportsGazeTracking(supportedFeatures)
             : supportedFeatures.includes(feature) &&
-              (feature !== 'depth-sensing' ||
-                !hostDepth ||
-                negotiateHostDepth(options.depthSensing, hostDepth) !== null);
+                (feature !== 'depth-sensing' ||
+                  !hostDepth ||
+                  negotiateHostDepth(options.depthSensing, hostDepth) !== null);
+        };
 
         // Check if all required features are supported
         const allRequiredSupported = requiredFeatures.every(isFeatureSupported);
