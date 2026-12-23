@@ -1,0 +1,16 @@
+Microsoft Visual C++ runtime, linked dynamically (/MD): not redistributed
+
+The Windows ANGLE DLLs (libEGL_angle.dll, libGLESv2_angle.dll) and @iwer/native-node's win32 addon are linked with
+the dynamic release C/C++ runtime (/MD). At run time they use the Visual C++ runtime DLLs (vcruntime140.dll,
+vcruntime140_1.dll and, for the addon, msvcp140.dll) that the Microsoft Visual C++ Redistributable installs, and the
+Universal C Runtime (the api-ms-win-crt-* API sets, ucrtbase.dll), which is part of Windows 10 and later. None of
+these DLLs, and none of the static runtime libraries (libcmt, libvcruntime, libcpmt, libucrt), is shipped. A host
+without the Redistributable gets it from Microsoft: https://aka.ms/vs/17/release/vc_redist.x64.exe .
+
+As in every program linked with /MD, the binaries contain the small static startup and glue code of the runtime's
+import libraries (msvcrt.lib: the DLL entry point, CRT initialization and security cookie; vcruntime.lib and
+msvcprt.lib likewise), which comes with Visual Studio and is distributed, as part of an application linked with it,
+under the Microsoft Software License Terms of the Visual Studio edition that built the binaries ("Distributable
+Code"): https://visualstudio.microsoft.com/license-terms/ . This is not an open-source license. The UCRT's import
+library (ucrt.lib) and those of other Windows system DLLs (kernel32.lib, user32.lib, dxgi.lib, ...) only reference
+DLLs that ship with Windows.

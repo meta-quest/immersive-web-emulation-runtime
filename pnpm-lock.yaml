@@ -49,6 +49,12 @@ importers:
         specifier: 2.0.0-alpha.17
         version: 2.0.0-alpha.17(@types/node@25.6.0)(lightningcss@1.32.0)(postcss@8.5.14)(terser@5.46.2)(typescript@6.0.3)(yaml@2.8.4)
 
+  packages/angle-darwin-arm64: {}
+
+  packages/angle-linux-x64: {}
+
+  packages/angle-win32-x64: {}
+
   packages/devui:
     dependencies:
       '@pmndrs/handle':

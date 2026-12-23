@@ -31,3 +31,5 @@ test-results
 packages/sem/rooms/*.js
 packages/sem/rooms/.typecheck
 examples/**/tools/.check
+packages/native-node/prebuilds/
+packages/angle-*/bundle/

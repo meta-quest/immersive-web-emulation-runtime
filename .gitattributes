@@ -1,0 +1,35 @@
+# Text the build reads with bash or Python keeps LF on every checkout: GitHub's Windows images check out with
+# core.autocrlf=true, and Git Bash fails on "set -euo pipefail\r" or a pin ending in "\r" (packages/angle/build.sh,
+# pins.env).
+*.sh       text eol=lf
+*.bash     text eol=lf
+*.env      text eol=lf
+*.py       text eol=lf
+*.gn       text eol=lf
+*.gni      text eol=lf
+*.cmake    text eol=lf
+CMakeLists.txt text eol=lf
+*.mjs      text eol=lf
+*.cjs      text eol=lf
+*.js       text eol=lf
+*.ts       text eol=lf
+*.json     text eol=lf
+*.txt      text eol=lf
+*.md       text eol=lf
+*.c        text eol=lf
+*.cc       text eol=lf
+*.h        text eol=lf
+# PowerShell and batch scripts are Windows-native.
+*.ps1      text eol=crlf
+*.cmd      text eol=crlf
+*.bat      text eol=crlf
+# Binary fixtures.
+*.png      binary
+*.webp     binary
+*.mp3      binary
+*.ogg      binary
+*.wav      binary
+*.ttf      binary
+*.woff     binary
+*.woff2    binary
+*.tgz      binary

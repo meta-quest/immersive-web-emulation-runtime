@@ -1,0 +1,5 @@
+{
+  "comment": "The published ANGLE bundles (GitHub release assets of .github/workflows/angle-bundles.yml), pinned by SHA-256. fetch-bundle.mjs installs one into packages/angle-<platform>/bundle; CI uses it instead of building. Update after each bundle release.",
+  "version": null,
+  "assets": {}
+}

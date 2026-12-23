@@ -1,0 +1,144 @@
+name: ANGLE bundles
+
+# Builds the @iwer/angle-<platform> bundles from public upstream sources (packages/angle/build.sh, pins.env) on each
+# platform and publishes them as assets of a GitHub release. Then record each asset's URL and SHA-256 in
+# packages/angle/release.json (the job summary prints the entries): CI and fetch-bundle.mjs install the bundles from
+# there, pinned by checksum, instead of building them (about an hour on Linux).
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: 'Publish a release (tag angle-bundle-v<BUNDLE_VERSION>) with the bundles that built'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux-x64
+            runner: ubuntu-22.04
+          - platform: win32-x64
+            runner: windows-2022
+          - platform: darwin-arm64
+            runner: macos-15
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 300
+    defaults:
+      run:
+        shell: bash
+    env:
+      IWN_ANGLE_WORK: ${{ runner.temp }}/angle-work
+    steps:
+      # .gitattributes keeps the build's scripts LF; this also covers files it does not list.
+      - name: No CRLF conversion (Windows)
+        if: matrix.platform == 'win32-x64'
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - name: Windows SDK (Windows)
+        # build.sh builds with the newest installed SDK (the pin expects 10.0.28000; win_sdk_for_pin adapts and
+        # BUNDLE.txt records it) and needs the SDK's Debugging Tools.
+        if: matrix.platform == 'win32-x64'
+        shell: pwsh
+        run: |
+          $kits = "${env:ProgramFiles(x86)}\Windows Kits\10"
+          Get-ChildItem "$kits\Include" | Select-Object -ExpandProperty Name
+          if (-not (Test-Path "$kits\Debuggers\x64\dbghelp.dll")) { throw "Windows SDK Debugging Tools missing" }
+      - name: Build tools (Linux)
+        if: matrix.platform == 'linux-x64'
+        run: sudo apt-get update && sudo apt-get install -y cmake ninja-build bison flex zlib1g-dev
+      - name: Metal toolchain (macOS)
+        # Xcode 26+ ships the Metal compiler separately; ANGLE precompiles its internal Metal shaders with it (without
+        # it, they compile at run time, which also works).
+        if: matrix.platform == 'darwin-arm64'
+        run: xcodebuild -downloadComponent MetalToolchain || echo "::warning::no Metal toolchain; ANGLE's internal shaders compile at run time"
+      - name: Build the bundle
+        run: packages/angle/build.sh ${{ matrix.platform }} "$RUNNER_TEMP/bundle"
+      - name: Check the bundle
+        run: node packages/angle/check-bundle.mjs ${{ matrix.platform }} "$RUNNER_TEMP/bundle"
+      - name: Archive
+        id: archive
+        run: |
+          version=$(sed -n 's/^BUNDLE_VERSION=//p' packages/angle/pins.env)
+          name="iwer-angle-${{ matrix.platform }}-$version.tar.gz"
+          # Relative paths: on Windows this is Git Bash's GNU tar, which reads D:\... as a remote host.
+          cd "$RUNNER_TEMP" && tar -czf "$name" -C bundle .
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: angle-${{ matrix.platform }}
+          path: ${{ runner.temp }}/${{ steps.archive.outputs.name }}
+
+  release:
+    # Per platform: whatever built is published, so one platform's failure does not hold back the others. The
+    # release is created by the first run and appended to by later ones (a re-run after fixing a platform adds its
+    # bundle). A published bundle is never replaced: release.json may pin its SHA-256 already, and a rebuilt archive has
+    # another one. A new build of the same platform needs a new BUNDLE_VERSION. Only this job can write.
+    if: ${{ always() && inputs.release }}
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: angle-*
+          path: assets
+          merge-multiple: true
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version=$(sed -n 's/^BUNDLE_VERSION=//p' packages/angle/pins.env)
+          tag="angle-bundle-v$version"
+          shopt -s nullglob
+          files=(assets/*.tar.gz)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "::error::no platform built; nothing to publish"
+            exit 1
+          fi
+          # What is published already. Any error here stops the job: "cannot tell" must not look like "not there".
+          releases="repos/$GITHUB_REPOSITORY/releases"
+          id=$(gh api --paginate "$releases?per_page=100" --jq ".[] | select(.tag_name == \"$tag\") | .id")
+          published=""
+          if [ -n "$id" ]; then
+            published=$(gh api --paginate "$releases/$id/assets?per_page=100" --jq '.[].name')
+          fi
+          new=() entries=() notes=()
+          for p in linux-x64 win32-x64 darwin-arm64; do
+            name="iwer-angle-$p-$version.tar.gz"
+            if grep -qxF "$name" <<< "$published"; then
+              gh release download "$tag" --pattern "$name" --dir published
+              file="published/$name"
+              notes+=("Kept: $p (published by an earlier run and not replaced; its entry is the published file's).")
+            elif [ -f "assets/$name" ]; then
+              file="assets/$name"
+              new+=("$file")
+              notes+=("Added: $p.")
+            else
+              notes+=("Not published: $p (its build failed; fix it and re-run).")
+              continue
+            fi
+            sha256=$(sha256sum "$file" | cut -d' ' -f1)
+            entries+=("\"$p\": {\"url\": \"https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/$name\", \"sha256\": \"$sha256\"},")
+          done
+          if [ -z "$id" ]; then
+            gh release create "$tag" "${new[@]}" --title "ANGLE bundles $version" \
+              --notes "Built by packages/angle/build.sh at $(git rev-parse HEAD) from the sources in packages/angle/pins.env."
+          elif [ ${#new[@]} -gt 0 ]; then
+            gh release upload "$tag" "${new[@]}" # without --clobber: fails if the name exists by now
+          fi
+          {
+            echo "release.json entries for $tag:"
+            echo '```json'
+            printf '%s\n' "${entries[@]}"
+            echo '```'
+            printf -- '- %s\n' "${notes[@]}"
+          } >> "$GITHUB_STEP_SUMMARY"
