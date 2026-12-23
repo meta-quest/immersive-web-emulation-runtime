@@ -1,6 +1,6 @@
 {
   "name": "@iwer/native-node",
-  "version": "2.10.0",
+  "version": "2.11.0",
   "description": "EXPERIMENTAL. The @iwer/native runtime modules (WebGL 2 through a bundled ANGLE, image decode, Canvas 2D, Web Audio, storage) as a Node addon, plus the @iwer/native preludes, for headless hosts such as the IWSDK Node runtime. Linux x64, Windows x64 and macOS arm64, Node 24.",
   "type": "module",
   "main": "lib/src/index.js",

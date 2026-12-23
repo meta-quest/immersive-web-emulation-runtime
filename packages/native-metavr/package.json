@@ -1,6 +1,6 @@
 {
   "name": "@iwer/native-metavr",
-  "version": "2.10.0",
+  "version": "2.11.0",
   "description": "EXPERIMENTAL ALPHA, not production ready. The headset host of @iwer/native: run an unmodified WebXR (IWSDK / three.js) bundle natively on Meta Quest and other Android OpenXR headsets, with no browser: the prebuilt runtime template APK, the packer/signer, install/launch over adb and the iwer-native CLI. Not every web API is supported yet. Unrelated to the metavr CLI (@meta-quest/metavr).",
   "type": "module",
   "main": "lib/src/index.js",

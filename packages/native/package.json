@@ -1,6 +1,6 @@
 {
   "name": "@iwer/native",
-  "version": "2.10.0",
+  "version": "2.11.0",
   "description": "EXPERIMENTAL ALPHA, not production ready. The shared core of the native WebXR runtimes (run an unmodified WebXR / IWSDK / three.js bundle without a browser): the web platform preludes and runtime module sources every host evaluates, the native config schema and the compat checker. Hosts: @iwer/native-metavr (Meta Quest / Android OpenXR headsets: template APK, packer, iwer-native CLI) and @iwer/native-node (Node). Not every web API is supported yet.",
   "type": "module",
   "main": "lib/src/index.js",

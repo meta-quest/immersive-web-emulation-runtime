@@ -1,5 +1,39 @@
 # @iwer/native
 
+## 2.11.0
+
+### Minor Changes
+
+- de268cf: The headset APK packer and the `iwer-native` command move from `@iwer/native` to the new `@iwer/native-metavr`.
+  `@iwer/native` is now the shared core of the native runtimes, so installing it no longer downloads the APK template.
+
+  To keep building APKs, replace the package at the same version: `npm uninstall @iwer/native`, then
+  `npm install --save-dev --save-exact @iwer/native-metavr`. Your scripts (`iwer-native pack`), the `native` section of
+  `iwsdk.config.json` and your signing keys stay the same. Until you do, `iwer-native` from `@iwer/native` stops and
+  prints these commands. Code that imported `runCli`, `runDoctor` or `EXIT` from `@iwer/native` imports them from
+  `@iwer/native-metavr`.
+
+- 7b85460: `@iwer/native` now exports its preludes (`@iwer/native/preludes`) as the single source of truth for every host, and
+  absorbs V8 API differences in `runtime/v8compat` (no patches).
+
+  What an app can notice, on the headset too:
+  - A `<canvas width height>` in the document starts at its attribute size; it was 300x150 until a script set one.
+  - `getComputedStyle` reports `width`, `height` and the offsets of positioned elements in pixels, resolved from inline
+    styles (viewport and percentage units, `calc()`), for connected elements that are not `display: none`.
+  - `clientWaitSync` always flushes, so polling a fence without the flush bit ends.
+  - `WEBGL_provoking_vertex` is never exposed: its one method had no implementation.
+  - An unhandled worker error is logged with one "Uncaught" instead of two.
+
+  For other hosts: `sessionStorage` survives a reload when the host provides a per-tab store, a browser-like host can set
+  media features (`GlueConfig.media`), and the WebGL prelude's host object (`globalThis.__iwnWebGL`) gains `fenceFrame()`,
+  `framesDone(maxInFlight)`, `waitForFrames(maxInFlight, timeoutMs)` and `framesInFlight()`: frame pacing without a swap
+  chain (a fence per frame, at most N frames in flight). The APK uses none of these. They serve the new
+  `@iwer/native-node` addon.
+
+### Patch Changes
+
+- Update stb_image to 2.34.
+
 ## 2.10.0
 
 ### Patch Changes
