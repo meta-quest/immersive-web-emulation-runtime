@@ -4,7 +4,7 @@
 // Host output: a thread that pulls audio at real-time pace and discards it (no sound card on a
 // build host). Lets host tests exercise the realtime path: control batches, currentTime advancing
 // with rendered frames, pause/resume, ended events.
-#include <pthread.h>
+#include "../../compat/iwn_posix.h"
 
 #include <atomic>
 #include <chrono>
@@ -61,7 +61,7 @@ class NullOutput final : public AudioOutput {
  private:
   static constexpr int kBurst = 192;  // 4 ms at 48 kHz, like a typical AAudio burst
   void run() {
-    pthread_setname_np(pthread_self(), "iwn-audio-null");
+    iwn_set_thread_name("iwn-audio-null");
     auto next = std::chrono::steady_clock::now();
     int64_t frames = 0;
     for (;;) {
@@ -78,6 +78,9 @@ class NullOutput final : public AudioOutput {
       lastFrame_.store(frames);
       lastNanos_.store(monotonicNanos());
       next += std::chrono::nanoseconds(static_cast<int64_t>(kBurst * 1e9 / rate_));
+      // Far behind (the computer slept): go on from now instead of rendering all of that time at once.
+      const auto now = std::chrono::steady_clock::now();
+      if (now - next > std::chrono::milliseconds(250)) next = now;
       std::this_thread::sleep_until(next);
     }
   }

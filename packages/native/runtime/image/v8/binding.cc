@@ -25,11 +25,11 @@
 // the shared per-isolate loop hooks (workers, iwn/loop_hooks_registry.h), BindingConfig::post, the V8 platform's
 // foreground task runner, or JS polling.
 #include "iwn/image/v8_binding.h"
+#include "iwn/v8_compat.h"
 
 #include <v8-array-buffer.h>
 #include <v8-container.h>
 #include <v8-exception.h>
-#include <v8-external-memory-accounter.h>
 #include <v8-external.h>
 #include <v8-function-callback.h>
 #include <v8-function.h>
@@ -71,7 +71,7 @@ namespace {
 #ifndef IWN_EMBEDDER_TAG_IMAGE
 #define IWN_EMBEDDER_TAG_IMAGE 0
 #endif
-constexpr v8::EmbedderDataTypeTag kHandleTag = IWN_EMBEDDER_TAG_IMAGE;
+constexpr iwn::v8compat::EmbedderDataTypeTag kHandleTag = IWN_EMBEDDER_TAG_IMAGE;
 
 std::mutex g_config_mu;
 BindingConfig g_config;
@@ -105,7 +105,7 @@ struct State;
 struct HandleBox {
   State* state = nullptr;
   std::shared_ptr<const PixelStore> store;
-  v8::ExternalMemoryAccounter accounter;
+  iwn::v8compat::ExternalMemoryAccounter accounter;
   size_t accounted = 0;
   v8::Global<v8::Object> self;
 };
@@ -269,7 +269,7 @@ v8::Local<v8::Object> NewHandle(State* st, v8::Local<v8::Context> ctx, std::shar
     box->accounter.Increase(iso, box->accounted);
     st->live_bytes += box->accounted;
   }
-  obj->SetAlignedPointerInInternalField(0, box, kHandleTag);
+  iwn::v8compat::SetAlignedPointerInInternalField(obj, 0, box, kHandleTag);
   box->self.Reset(iso, obj);
   box->self.SetWeak(box, FinalizeFirstPass, v8::WeakCallbackType::kParameter);
   st->boxes.insert(box);
@@ -281,7 +281,7 @@ HandleBox* BoxOf(State* st, v8::Local<v8::Value> value) {
   if (!value->IsObject() || st->handle_template.IsEmpty()) return nullptr;
   v8::Local<v8::Object> obj = value.As<v8::Object>();
   if (!st->handle_template.Get(st->isolate)->HasInstance(obj)) return nullptr;
-  return static_cast<HandleBox*>(obj->GetAlignedPointerFromInternalField(0, kHandleTag));
+  return static_cast<HandleBox*>(iwn::v8compat::GetAlignedPointerFromInternalField(obj, 0, kHandleTag));
 }
 
 v8::Local<v8::Value> MakeError(v8::Isolate* iso, v8::Local<v8::Context> ctx, Status status, const std::string& msg) {
@@ -659,12 +659,12 @@ void JsDecodeBase64(const v8::FunctionCallbackInfo<v8::Value>& info) {
   auto chars = std::make_shared<std::vector<uint8_t>>();
   if (text->IsOneByte()) {
     chars->resize(static_cast<size_t>(text->Length()));
-    if (!chars->empty()) text->WriteOneByte(iso, 0, static_cast<uint32_t>(chars->size()), chars->data());
+    if (!chars->empty()) iwn::v8compat::WriteOneByte(iso, text, 0, static_cast<uint32_t>(chars->size()), chars->data());
   } else {
     // Two-byte representation: UTF-8 keeps ASCII as is and turns everything else into bytes >= 0x80, which
     // forgiving-base64 rejects, as it should.
-    chars->resize(text->Utf8Length(iso));
-    if (!chars->empty()) chars->resize(text->WriteUtf8(iso, reinterpret_cast<char*>(chars->data()), chars->size()));
+    chars->resize(iwn::v8compat::Utf8Length(iso, text));
+    if (!chars->empty()) chars->resize(iwn::v8compat::WriteUtf8(iso, text, reinterpret_cast<char*>(chars->data()), chars->size()));
   }
   info.GetReturnValue().Set(Submit(st, ctx, [chars, opts](const std::atomic<bool>* cancel) {
     std::vector<uint8_t> bytes;

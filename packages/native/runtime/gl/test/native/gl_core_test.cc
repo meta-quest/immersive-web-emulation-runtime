@@ -5,23 +5,30 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-// Host tests for the V8-free GL core against a real ES 3.2 driver (Mesa llvmpipe, surfaceless EGL).
+// Host tests for the V8-free GL core against a real driver (the bundled ANGLE; set IWN_ANGLE_DIR).
 // Run: build/gl-host/iwn_gl_tests   (exit code 0 = all passed)
 
 #include <unistd.h>
 
+#include <chrono>
 #include <cmath>
+#include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <dlfcn.h>
 #include <functional>
+#include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "blob_cache.h"
 #include "composites.h"
 #include "egl_context.h"
+#include "egl_dyn.h"
+#include "iwn/gl.h"
+#include "worker_pool.h"
 
 using namespace iwn::gl;
 
@@ -50,7 +57,7 @@ static int g_checks = 0;
 static GlApi& gl = Api();
 
 static void* GetProc(const char* name, void* user) {
-  void* p = user ? dlsym(user, name) : nullptr;
+  void* p = GlesSymbol(user, name);
   return p ? p : reinterpret_cast<void*>(eglGetProcAddress(name));
 }
 
@@ -404,7 +411,7 @@ static void TestShaderBlobCache() {
   CollectProgramRecord(p);
   std::printf("  blob entries %zu -> %zu, misses %llu\n", before, ShaderCache()->entries(),
               (unsigned long long)ShaderCache()->misses());
-  // Informational on the host: Mesa llvmpipe does not route its shader cache through the callbacks.
+  // Informational on the host: how many programs ANGLE routes through the callbacks depends on its backend.
   // On Quest the Adreno driver does (checked on device, GL-22).
   CHECK(FlushShaderCache());
   gl.DeleteProgram(p);
@@ -424,7 +431,54 @@ static void TestDestroyAllOnReload() {
   CHECK(env.MakeRootCurrent());
 }
 
+// Without a before-terminate hook the display can start again; the hook stops the host's workers for good, so after it
+// Init refuses and says why (it used to succeed, with every image decode silently dropped).
+static int g_hook_runs = 0;
+static void TestInitAfterTerminate(const EglInitOptions& opts) {
+  std::puts("init after terminate");
+  auto& env = EglEnvironment::Get();
+  CHECK(env.Init(opts));
+  SetBeforeTerminateHook([] { ++g_hook_runs; });
+  env.Terminate();
+  CHECK_EQ(g_hook_runs, 1);
+  CHECK(!env.Init(opts));
+  CHECK(LastInitError().find("shut down") != std::string::npos);
+  env.Terminate();
+  CHECK_EQ(g_hook_runs, 1);
+}
+
+// Tasks posted in a row run at the same time, also when one worker is already waiting: each of these waits for all of
+// them to have started. They used to share the one idle worker.
+static void TestWorkerPool() {
+  std::puts("worker pool");
+  static std::mutex mu;
+  static std::condition_variable cv;
+  static int started = 0, done = 0, together = 0;
+  static constexpr int kTasks = 4;
+  auto& pool = *new WorkerPool(1 << 20, kTasks);  // its threads outlive the test
+  auto wait_done = [&](int n) {
+    std::unique_lock<std::mutex> lock(mu);
+    return cv.wait_for(lock, std::chrono::seconds(20), [&] { return done == n; });
+  };
+  pool.Post([](void*) { std::lock_guard<std::mutex> l(mu); ++done; cv.notify_all(); }, nullptr);
+  CHECK(wait_done(1));
+  std::this_thread::sleep_for(std::chrono::milliseconds(100));  // the worker is idle again
+  for (int i = 0; i < kTasks; ++i) {
+    pool.Post([](void*) {
+      std::unique_lock<std::mutex> lock(mu);
+      ++started;
+      cv.notify_all();
+      if (cv.wait_for(lock, std::chrono::seconds(2), [] { return started == kTasks; })) ++together;
+      ++done;
+      cv.notify_all();
+    }, nullptr);
+  }
+  CHECK(wait_done(1 + kTasks));
+  CHECK_EQ(together, kTasks);
+}
+
 int main() {
+  TestWorkerPool();
   TestBlobCache();
   char dir[] = "/tmp/iwn-gl-shadercache-XXXXXX";
   if (!mkdtemp(dir)) return 2;
@@ -432,10 +486,10 @@ int main() {
   opts.shaderCacheDir = dir;
   opts.shaderCacheKey = "host-test";
   if (!EglEnvironment::Get().Init(opts)) {
-    std::fprintf(stderr, "no EGL/GLES 3 driver on this host\n");
+    std::fprintf(stderr, "%s\n", LastInitError().c_str());
     return 2;
   }
-  void* lib = dlopen("libGLESv2.so.2", RTLD_NOW);
+  void* lib = GlesLibraryHandle();  // the bundled ANGLE (IWN_ANGLE_DIR)
   const int missing = LoadGlApi(&Api(), GetProc, lib);
   CHECK_EQ(missing, 0);
   std::printf("driver: %s | %s\n", gl.GetString(GL_VERSION), gl.GetString(GL_RENDERER));
@@ -450,6 +504,7 @@ int main() {
   TestShaderBlobCache();
   TestDestroyAllOnReload();
   EglEnvironment::Get().Terminate();
+  TestInitAfterTerminate(opts);
   std::printf("%d checks, %d failures\n", g_checks, g_failures);
   return g_failures ? 1 : 0;
 }

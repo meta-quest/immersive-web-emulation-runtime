@@ -33,8 +33,6 @@ struct EglInitOptions {
   std::string shaderCacheKey;
   // Prefer a robust-access context (GL-11) when the driver offers it.
   bool robustAccess = false;
-  // Host tests: use EGL_PLATFORM_SURFACELESS_MESA when available.
-  bool preferSurfacelessPlatform = true;
 };
 
 struct WebGLContextOptions {
@@ -75,6 +73,8 @@ class EglEnvironment {
   uint32_t ResetStatus(uint32_t id);
 
   void Terminate();
+  // At process exit (atexit): wait for the GL and terminate the display; see Init.
+  void QuiesceForExit();
 
  private:
   EGLContext NewContext(EGLContext share, bool robust);
@@ -92,6 +92,7 @@ class EglEnvironment {
 class BlobCache;
 // Writes the shader blob cache if it changed (call on pause / a few seconds after the first XR frame).
 bool FlushShaderCache();
+void StopShaderCacheWriter();  // iwn/gl.h
 // Writes a changed cache on a background thread, at most every 2 s (called after program links).
 void MaybeFlushShaderCacheAsync();
 const BlobCache* ShaderCache();

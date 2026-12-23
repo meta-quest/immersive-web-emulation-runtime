@@ -316,7 +316,14 @@ export const queryMethods = {
       if (flags & E.SYNC_FLUSH_COMMANDS_BIT) this._n.flush();
       return E.TIMEOUT_EXPIRED;
     }
-    const r = this._n.clientWaitSync(s._name, flags, 0);
+    // Always with the flush bit: a page polls with flags 0 too, and a fence that was never submitted can never
+    // signal (ANGLE on Metal submits it only on a flush; readPixels does not), so the poll would spin forever. The
+    // flush is cheap when nothing is pending.
+    const r = this._n.clientWaitSync(
+      s._name,
+      flags | E.SYNC_FLUSH_COMMANDS_BIT,
+      0,
+    );
     if (r === E.ALREADY_SIGNALED || r === E.CONDITION_SATISFIED)
       s._signaled = true;
     return r;

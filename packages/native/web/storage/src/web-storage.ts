@@ -230,6 +230,28 @@ export function createStorage(
   return proxy;
 }
 
+/** sessionStorage: over the host's per-tab store when it has one (StorageNatives.sessionOpen), else memory. */
+export function createSessionStorage(natives: StorageNatives | null): Storage {
+  if (
+    !natives ||
+    typeof natives.sessionOpen !== 'function' ||
+    typeof natives.sessionSet !== 'function' ||
+    typeof natives.sessionRemove !== 'function' ||
+    typeof natives.sessionClear !== 'function'
+  )
+    return createStorage([], null);
+  const flat = natives.sessionOpen();
+  const pairs: Array<[string, string]> = [];
+  for (let i = 0; i + 1 < flat.length; i += 2)
+    pairs.push([flat[i], flat[i + 1]]);
+  const { sessionSet, sessionRemove, sessionClear } = natives;
+  return createStorage(pairs, {
+    set: (k, v) => sessionSet.call(natives, k, v),
+    remove: (k) => sessionRemove.call(natives, k),
+    clear: () => sessionClear.call(natives),
+  });
+}
+
 /** localStorage over the native KV log. */
 export function createLocalStorage(
   natives: StorageNatives | null,

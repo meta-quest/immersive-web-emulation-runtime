@@ -333,6 +333,9 @@ export const stateMethods = {
     m[1] = G;
     m[2] = B;
     m[3] = A;
+    for (let i = 0; i < this._colorMasks.length; i += 4) {
+      this._colorMasks.set(m, i);
+    }
     this._n.colorMask(!!R, !!G, !!B, !!A);
   },
   cullFace(this: Ctx, mode: number): void {

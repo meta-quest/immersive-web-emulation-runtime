@@ -463,6 +463,15 @@ manifest (package, label, icon, version, permissions), aligns and signs. The tem
 and ships inside this package (`prebuilt/iwer-native-template.apk`); its SHA-256 is pinned in
 `packager/templates.json` and checked on every pack.
 
+### Preludes for other hosts
+
+`@iwer/native/preludes` exports the same preludes for hosts other than the APK (the `@iwer/native-node` addon and the
+IWSDK Node runtime). The WebGL prelude's host object, `globalThis.__iwnWebGL`, also carries frame pacing for a host
+without a swap chain (no display, e.g. a software rasterizer): `fenceFrame()` after each animation frame puts a fence
+on every live context, `framesDone(maxInFlight)` polls without blocking whether the next frame may start (at most
+`maxInFlight` frames in flight), `waitForFrames(maxInFlight, timeoutMs)` blocks for it, and `framesInFlight()` counts
+the frames not yet complete. The APK presents to a display and never calls them, so they stay inert there.
+
 ## Licenses
 
 MIT (see [LICENSE](LICENSE)). The template APK, and so every APK packed from it, contains third-party software

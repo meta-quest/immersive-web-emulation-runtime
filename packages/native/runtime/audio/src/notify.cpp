@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 #include "notify.h"
 
-#include <pthread.h>
+#include "../../compat/iwn_posix.h"
 
 #include <cerrno>
 #include <ctime>
@@ -72,7 +72,7 @@ void Notifier::post() {
 }
 
 void Notifier::run() {
-  pthread_setname_np(pthread_self(), "iwn-audio-notify");
+  iwn_set_thread_name("iwn-audio-notify");
   for (;;) {
     if (posted_.load()) {
       // A task is in flight: wait with a timeout so a task the host dropped is noticed.

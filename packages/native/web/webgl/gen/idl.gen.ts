@@ -378,7 +378,7 @@ export const EXTENSIONS_WEBGL2: Readonly<Record<string, readonly [string, Availa
   OCULUS_multiview: ['OCULUSMultiview', (has, es32) => has('GL_OVR_multiview2') && has('GL_OVR_multiview_multisampled_render_to_texture')],
   OES_draw_buffers_indexed: ['OESDrawBuffersIndexed', (has, es32) => es32 || has('GL_OES_draw_buffers_indexed')],
   EXT_texture_mirror_clamp_to_edge: ['EXTTextureMirrorClampToEdge', (has, es32) => has('GL_EXT_texture_mirror_clamp_to_edge')],
-  WEBGL_provoking_vertex: ['WebGLProvokingVertex', (has, es32) => has('GL_ANGLE_provoking_vertex') || has('GL_EXT_provoking_vertex')],
+  WEBGL_provoking_vertex: ['WebGLProvokingVertex', (has, es32) => false],
   EXT_polygon_offset_clamp: ['EXTPolygonOffsetClamp', (has, es32) => has('GL_EXT_polygon_offset_clamp')],
   WEBGL_polygon_mode: ['WebGLPolygonMode', (has, es32) => has('GL_NV_polygon_mode') || has('GL_ANGLE_polygon_mode')],
 };

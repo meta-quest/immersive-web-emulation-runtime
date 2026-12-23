@@ -234,8 +234,7 @@ otherwise `getExtension` returns `null`:
 [`GL_OVR_multiview2` + `GL_OVR_multiview_multisampled_render_to_texture`], `OES_draw_buffers_indexed`
 [ES 3.2 core or `GL_OES_draw_buffers_indexed`] (there is no `WEBGL_`-prefixed name),
 `EXT_texture_mirror_clamp_to_edge` [`GL_EXT_texture_mirror_clamp_to_edge`], `WEBGL_provoking_vertex`
-[`GL_ANGLE_provoking_vertex` or `GL_EXT_provoking_vertex`; not core in GLES 3.2, so absent without one of
-them], `EXT_polygon_offset_clamp` [`GL_EXT_polygon_offset_clamp`],
+[never: the runtime has no native for it, whatever the driver offers], `EXT_polygon_offset_clamp` [`GL_EXT_polygon_offset_clamp`],
 `WEBGL_polygon_mode` [`GL_NV_polygon_mode` / `GL_ANGLE_polygon_mode`]. The WebGL 1 surface lists the WebGL
 1 names (`OES_texture_float`, `OES_standard_derivatives`, `ANGLE_instanced_arrays`,
 `OES_vertex_array_object`, `WEBGL_depth_texture`, `OES_element_index_uint`, `EXT_sRGB`,

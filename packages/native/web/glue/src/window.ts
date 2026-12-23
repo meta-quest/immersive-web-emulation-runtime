@@ -35,6 +35,8 @@ export interface MediaEnv {
   width(): number;
   height(): number;
   dpr(): number;
+  /** Host overrides of the discrete features below (GlueConfig.media). */
+  discrete?: Readonly<Record<string, string>>;
 }
 
 const PX_PER: Record<string, number> = {
@@ -244,7 +246,7 @@ function evalFeature(text: string, env: MediaEnv): boolean | null {
     default:
       if (prefix) return null;
       if (name in DISCRETE) {
-        const actual = DISCRETE[name]!;
+        const actual = env.discrete?.[name] ?? DISCRETE[name]!;
         if (value === null)
           return actual !== 'none' && actual !== 'no-preference';
         return value === actual;

@@ -7,11 +7,14 @@
 
 // Registration of the GL natives on the per-context natives object, and the public C++ interface.
 
+#if defined(__ANDROID__)
 #include <dlfcn.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#endif
 
 #include <cstdio>
+#include <cstring>
 #include <fstream>
 #include <string>
 #if defined(__ANDROID__)
@@ -24,6 +27,7 @@
 #include "../include/iwn/gl.h"
 #include "composites.h"
 #include "egl_context.h"
+#include "egl_dyn.h"
 #include "log.h"
 #include "v8_support.h"
 #if defined(IWN_GL_HAVE_CORE_RUNTIME)
@@ -40,7 +44,18 @@ namespace {
 
 void* GetProc(const char* name, void* user) {
   void* lib = user;
+  // ANGLE spells some extension entry points its own way (same signature), and exports every entry point whether or
+  // not the backend has the extension (a call without it is INVALID_OPERATION): glPolygonModeNV resolves to ANGLE's
+  // glPolygonModeANGLE where there is one, since ANGLE on Metal has GL_ANGLE_polygon_mode but not GL_NV_polygon_mode
+  // (WEBGL_polygon_mode is exposed for either; on Vulkan ANGLE has both).
+  if (std::strcmp(name, "glPolygonModeNV") == 0) {
+    if (void* angle = GetProc("glPolygonModeANGLE", user)) return angle;
+  }
+#if defined(__ANDROID__)
   void* p = lib ? dlsym(lib, name) : nullptr;
+#else
+  void* p = GlesSymbol(lib, name);
+#endif
   if (!p) p = reinterpret_cast<void*>(eglGetProcAddress(name));
   return p;
 }
@@ -90,8 +105,8 @@ bool EnsureApi() {
   void* lib = dlopen("libGLESv3.so", RTLD_NOW | RTLD_LOCAL);
   if (!lib) lib = dlopen("libGLESv2.so", RTLD_NOW | RTLD_LOCAL);
 #else
-  void* lib = dlopen("libGLESv2.so.2", RTLD_NOW | RTLD_LOCAL);
-  if (!lib) lib = dlopen("libGLESv2.so", RTLD_NOW | RTLD_LOCAL);
+  // Hosts: the bundled ANGLE's GLES library, next to its libEGL.
+  void* lib = GlesLibraryHandle();
 #endif
   const int missing = LoadGlApi(&Api(), GetProc, lib);
   if (missing) IWN_GL_LOG_WARN("%d core GLES entry points missing", missing);
@@ -123,6 +138,9 @@ bool Init(const InitOptions& options) {
   e.shaderCacheMaxBytes = options.shaderCacheMaxBytes;
   e.shaderCacheKey = options.shaderCacheKey;
   e.robustAccess = options.robustAccess;
+#if defined(IWN_GL_BUNDLED_ANGLE)
+  SetBundleDirectory(options.angleDir);
+#endif
   if (!EglEnvironment::Get().Init(e)) return false;
   return EnsureApi();
 }

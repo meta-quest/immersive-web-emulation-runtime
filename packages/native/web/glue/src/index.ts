@@ -768,6 +768,7 @@ export function installGlue(
         width: () => num(g.innerWidth, viewport.width),
         height: () => num(g.innerHeight, viewport.height),
         dpr: () => num(g.devicePixelRatio, 1),
+        ...(config.media ? { discrete: { ...config.media } } : {}),
       }),
     );
     defGet('devicePixelRatio', () => 1, 'replaceable');

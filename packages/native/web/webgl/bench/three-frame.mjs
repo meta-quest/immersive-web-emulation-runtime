@@ -5,13 +5,13 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-// Host runner: node bench/three-frame.mjs   (real natives on Mesa + a null-natives variant for three's own JS)
+// Host runner: node bench/three-frame.mjs   (real natives on the bundled ANGLE + a null-natives variant for three's own JS)
 import { realInstall } from '../test/real-gl.ts';
 import { runThreeFrame, formatFrame } from './three-frame.ts';
 import { installWebGL } from '../install.ts';
 import { createFakeNatives } from '../test/fake-natives.ts';
 const inst = realInstall();
-if (inst) console.log(formatFrame(runThreeFrame(inst, 'host-mesa')));
+if (inst) console.log(formatFrame(runThreeFrame(inst, 'host-angle')));
 console.log(
   formatFrame(
     runThreeFrame(

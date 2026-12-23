@@ -12,6 +12,12 @@
 
 import type { Ctx } from './core.ts';
 import { advanceEpoch, compositeAll } from './core.ts';
+export {
+  fenceFrame,
+  framesDone,
+  framesInFlight,
+  waitForFrames,
+} from './core.ts';
 import * as E from './gen/enums.gen.ts';
 import { INTERNAL, WebGLFramebuffer, WebGLTexture } from './objects.ts';
 import type { Attachment } from './objects.ts';

@@ -621,6 +621,16 @@
       "ships": "no",
       "why": "tests only",
       "cmakeVars": ["IWN_LIBJPEG_TURBO_DIR"]
+    },
+    {
+      "id": "angle-bundle",
+      "name": "ANGLE bundle",
+      "thirdPartyName": "ANGLE bundle",
+      "version": "ANGLE 63ca6dbc (2026-12-04), Mesa 26.3.1 lavapipe + LLVM 21.1.8, Vulkan-Loader 1.4.363, libdrm 2.4.122 (packages/angle/pins.env)",
+      "license": "BSD-3-Clause AND MIT AND Apache-2.0 AND Apache-2.0 WITH LLVM-exception AND BSD-2-Clause AND Zlib",
+      "ships": "no",
+      "why": "host builds only: the GL the Node addon and the host tests render with; shipped as the @iwer/angle-<platform> packages (packages/angle, with their own license inventory), not in @iwer/native; the APK uses the platform EGL",
+      "cmakeVars": ["IWN_ANGLE_DIR"]
     }
   ]
 }

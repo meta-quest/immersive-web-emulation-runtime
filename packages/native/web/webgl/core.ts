@@ -203,6 +203,126 @@ function oldestLiveContext(except: Ctx, n: GlNatives): Ctx | null {
   return null;
 }
 
+// ------------------------------------------------------------------------------------------- frame pacing
+
+const SYNC_GPU_COMMANDS_COMPLETE = 0x9117;
+const SYNC_FLUSH_COMMANDS_BIT = 0x1;
+const TIMEOUT_EXPIRED = 0x911b;
+
+/** The fences of the frames submitted and not yet known complete, oldest first. */
+const frameFences: Array<Array<{ ctx: Ctx; id: number }>> = [];
+
+/**
+ * Deletes a frame fence. Sync objects live in the root share group, which outlives a lost context, so the fence of a
+ * lost context is deleted through any live context over the same natives (a lost context's frame is complete).
+ */
+function deleteFence(ctx: Ctx, id: number): void {
+  let via: Ctx | null = ctx._lost ? null : ctx;
+  if (!via) {
+    for (const ref of liveContexts) {
+      const c = ref.deref();
+      if (c && !c._lost && c._n === ctx._n) {
+        via = c;
+        break;
+      }
+    }
+  }
+  if (!via) return; // no context left to delete through; the share group goes with the last one
+  via._makeCurrent();
+  via._n.deleteSync(id);
+}
+
+/**
+ * A host without a swap chain (no display, e.g. the Node runtime on a software rasterizer) calls this at the end
+ * of each animation frame: one fence per live context marks the frame's GL work. With {@link waitForFrames} before
+ * the next frame it bounds the frames in flight, as a swap chain's backpressure does in a browser, so frame times
+ * reflect the real draw cost and no backlog of GL work builds up behind the page. Hosts with a display (the APK)
+ * never call it.
+ */
+export function fenceFrame(): void {
+  const set: Array<{ ctx: Ctx; id: number }> = [];
+  const previous = currentCtx;
+  for (const ref of liveContexts) {
+    const c = ref.deref();
+    if (!c || c._lost) continue;
+    c._makeCurrent();
+    const id = c._n.fenceSync(SYNC_GPU_COMMANDS_COMPLETE, 0);
+    if (id) set.push({ ctx: c, id });
+  }
+  if (previous && !previous._lost && currentCtx !== previous)
+    previous._makeCurrent();
+  frameFences.push(set);
+}
+
+/**
+ * Waits until at most `maxInFlight - 1` earlier frames are still executing on the GL side (so the next frame is at
+ * most the `maxInFlight`th in flight), each wait bounded by `timeoutMs`. Returns the milliseconds spent waiting.
+ */
+export function waitForFrames(maxInFlight: number, timeoutMs: number): number {
+  const start = performance.now();
+  const previous = currentCtx;
+  while (frameFences.length >= Math.max(1, maxInFlight)) {
+    const set = frameFences.shift()!;
+    for (const { ctx, id } of set) {
+      if (!ctx._lost) {
+        ctx._makeCurrent();
+        let left = timeoutMs;
+        for (;;) {
+          const step = Math.min(left, 100);
+          const r = ctx._n.clientWaitSync(
+            id,
+            SYNC_FLUSH_COMMANDS_BIT,
+            step * 1e6,
+          );
+          left -= step;
+          if (r !== TIMEOUT_EXPIRED || left <= 0) break;
+        }
+      }
+      deleteFence(ctx, id);
+    }
+  }
+  if (previous && !previous._lost && currentCtx !== previous)
+    previous._makeCurrent();
+  return performance.now() - start;
+}
+
+/**
+ * Non-blocking {@link waitForFrames}: drops the fences that have signaled (oldest first, stopping at the first that
+ * has not) and returns whether fewer than `maxInFlight` frames are still in flight, i.e. whether the next frame may
+ * start. A host polls it on a timer so its event loop keeps running while the GL catches up.
+ */
+export function framesDone(maxInFlight: number): boolean {
+  const previous = currentCtx;
+  while (frameFences.length > 0) {
+    const set = frameFences[0]!;
+    let pending = false;
+    for (const fence of set) {
+      if (fence.ctx._lost) continue;
+      fence.ctx._makeCurrent();
+      const r = fence.ctx._n.clientWaitSync(
+        fence.id,
+        SYNC_FLUSH_COMMANDS_BIT,
+        0,
+      );
+      if (r === TIMEOUT_EXPIRED) {
+        pending = true;
+        break;
+      }
+    }
+    if (pending) break;
+    frameFences.shift();
+    for (const { ctx, id } of set) deleteFence(ctx, id);
+  }
+  if (previous && !previous._lost && currentCtx !== previous)
+    previous._makeCurrent();
+  return frameFences.length < Math.max(1, maxInFlight);
+}
+
+/** Frames submitted and not yet waited for (diagnostics). */
+export function framesInFlight(): number {
+  return frameFences.length;
+}
+
 export function advanceEpoch(): void {
   epoch++;
   epochScheduled = false;
@@ -302,6 +422,12 @@ export class Ctx {
   _clearDepth!: number;
   _clearStencil!: number;
   _colorMask!: Uint8Array;
+  /**
+   * OES_draw_buffers_indexed: the colour write mask of every draw buffer (4 bytes each), answered by
+   * getIndexedParameter(COLOR_WRITEMASK) without asking the driver: the indexed boolean query is ES 3.1, and ANGLE's
+   * ES 3.0 contexts (Metal, D3D11) reject it
+   */
+  _colorMasks!: Uint8Array;
   /** OES_draw_buffers_indexed: bits (extensions.ts IDX_*) of global state that may differ per draw buffer */
   _idxDiverged = 0;
   /** draw buffers whose colour write mask has any channel on (bit per buffer; colorMask / colorMaskiOES) */
@@ -524,6 +650,7 @@ export class Ctx {
     this._clearDepth = 1;
     this._clearStencil = 0;
     this._colorMask = new Uint8Array([1, 1, 1, 1]);
+    this._colorMasks = new Uint8Array(4 * 32).fill(1);
     this._idxDiverged = 0;
     this._bufMaskOn = 0xffff;
     this._bufMaskPartial = 0;

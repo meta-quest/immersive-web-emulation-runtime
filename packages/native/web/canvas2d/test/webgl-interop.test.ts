@@ -6,7 +6,7 @@
  */
 
 // Canvas 2D <-> WebGL (C2D-1, C2D-2, GL-17): texImage2D from a 2D canvas through web/webgl's own source reader,
-// WebGL contexts on OffscreenCanvas and on a DOM HTMLCanvasElement, and (with the host GL addon, Mesa) the whole
+// WebGL contexts on OffscreenCanvas and on a DOM HTMLCanvasElement, and (with the host GL addon, on its bundled ANGLE) the whole
 // upload path three.js's CanvasTexture takes: draw 2D -> texImage2D(canvas) -> read the texture back.
 
 import assert from 'node:assert/strict';
@@ -129,7 +129,7 @@ describe('canvas -> WebGL interop', { skip }, () => {
 
   const gl = natives ? realNatives() : null;
   it(
-    'draw 2D -> texImage2D(canvas) -> texture read back through a framebuffer (host GL addon, Mesa)',
+    'draw 2D -> texImage2D(canvas) -> texture read back through a framebuffer (host GL addon)',
     { skip: gl ? false : 'host GL addon not built' },
     () => {
       const scope: Record<string, unknown> = {};

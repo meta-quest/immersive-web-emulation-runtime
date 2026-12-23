@@ -5,8 +5,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-// The binding on a real driver: the generated natives built as a Node addon over Mesa's surfaceless
-// OpenGL ES 3.2 (llvmpipe). Skipped when the addon is not built.
+// The binding on a real driver: the generated natives built as a Node addon over the bundled ANGLE
+// (IWN_ANGLE_DIR). Skipped when the addon is not built.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -495,7 +495,10 @@ test(
   'GL-25: WEBGL_multi_draw with gl_DrawID, count-0 entries draw nothing, list errors',
   opt,
   () => {
-    const gl = ctx(4, 1);
+    // Single-sampled: each sub-draw's triangle reaches into the next column, which the next sub-draw covers, except
+    // after the count-0 entry; with MSAA whether that edge tints the column depends on the GPU's sample positions
+    // (it did on Metal, not on lavapipe).
+    const gl = ctx(4, 1, { antialias: false });
     const md = gl.getExtension('WEBGL_multi_draw') as any;
     assert.ok(md);
     const vs = `#version 300 es
@@ -1195,7 +1198,7 @@ test(
   () => {
     const gl = ctx(4, 4);
     const ext = gl.getExtension('OCULUS_multiview') as any;
-    if (!ext) return; // driver lacks GL_OVR_multiview_multisampled_render_to_texture (Mesa); runs on Quest
+    if (!ext) return; // the host driver lacks GL_OVR_multiview_multisampled_render_to_texture; runs on Quest
     const t = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, t);
     gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, 4, 4, 2);
@@ -1351,9 +1354,11 @@ test(
     console.log(
       `# GL-26: 20 full-screen draws took ${ns} ns of GPU time (disjoint=${disjoint})`,
     );
-    // llvmpipe reports an absolute timestamp for TIME_ELAPSED (driver bug); real GPUs give the elapsed time.
-    const llvmpipe = /llvmpipe/.test((gl as unknown as Ctx)._info.renderer);
-    if (!disjoint && !llvmpipe)
+    // CPU rasterizers (llvmpipe, under lavapipe on Linux hosts) report an absolute timestamp for TIME_ELAPSED (driver bug); GPUs give the elapsed time.
+    const cpuRasterizer = /llvmpipe/.test(
+      (gl as unknown as Ctx)._info.renderer,
+    );
+    if (!disjoint && !cpuRasterizer)
       assert.ok(ns > 0 && ns < 1e9, `elapsed ${ns} ns`);
   },
 );

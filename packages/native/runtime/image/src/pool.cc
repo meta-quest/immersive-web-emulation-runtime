@@ -11,8 +11,7 @@
 #include <atomic>
 
 #if defined(__ANDROID__)
-#include <pthread.h>
-#include <sys/prctl.h>
+#include "../../compat/iwn_posix.h"
 #endif
 
 namespace iwn::image {
@@ -29,15 +28,32 @@ TaskPool::~TaskPool() {
     stopping_ = true;
   }
   cv_.notify_all();
-  for (std::thread& t : workers_) t.join();
+  for (std::thread& t : workers_) {
+    if (t.joinable()) t.join();
+  }
 }
 
 void TaskPool::Post(std::function<void()> job) {
   {
     std::lock_guard<std::mutex> lock(mu_);
+    if (quiesced_) return;
     queue_.push_back(std::move(job));
   }
   cv_.notify_one();
+}
+
+void TaskPool::Quiesce() {
+  {
+    std::lock_guard<std::mutex> lock(mu_);
+    if (quiesced_) return;
+    quiesced_ = true;
+    stopping_ = true;
+    queue_.clear();
+  }
+  cv_.notify_all();
+  for (std::thread& t : workers_) {
+    if (t.joinable() && t.get_id() != std::this_thread::get_id()) t.join();
+  }
 }
 
 size_t TaskPool::queued() const {
@@ -47,7 +63,7 @@ size_t TaskPool::queued() const {
 
 void TaskPool::Run() {
 #if defined(__ANDROID__)
-  prctl(PR_SET_NAME, "iwn-image", 0, 0, 0);
+  iwn_set_thread_name("iwn-image");
 #endif
   for (;;) {
     std::function<void()> job;
@@ -73,11 +89,22 @@ int TaskPool::DefaultThreadCount() {
   return std::max(1, std::min(2, cores - 1));
 }
 
+namespace {
+std::atomic<TaskPool*> g_shared_pool{nullptr};
+}
+
 TaskPool& TaskPool::Shared() {
   // Intentionally leaked: worker threads must outlive every isolate that may still post completions at exit.
-  static TaskPool* pool = new TaskPool(g_configured_threads.load() > 0 ? g_configured_threads.load()
-                                                                       : DefaultThreadCount());
+  static TaskPool* pool = [] {
+    auto* p = new TaskPool(g_configured_threads.load() > 0 ? g_configured_threads.load() : DefaultThreadCount());
+    g_shared_pool.store(p);
+    return p;
+  }();
   return *pool;
+}
+
+void TaskPool::QuiesceShared() {
+  if (TaskPool* p = g_shared_pool.load()) p->Quiesce();
 }
 
 TransferRegistry& TransferRegistry::Shared() {

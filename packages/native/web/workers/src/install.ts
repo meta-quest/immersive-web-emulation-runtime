@@ -884,7 +884,11 @@ export function installWorkers(
     const where = info.filename
       ? `\n    at ${info.filename}:${info.lineno}:${info.colno}`
       : '';
-    log(3, `[${info.label}] Uncaught ${info.message}${where}`);
+    // ErrorEvent.message already reads "Uncaught Error: ..." (as in browsers); don't prefix it twice.
+    const text = /^Uncaught\b/.test(info.message)
+      ? info.message
+      : `Uncaught ${info.message}`;
+    log(3, `[${info.label}] ${text}${where}`);
   }
 
   function dispatch(kind: string, ...args: unknown[]): void {

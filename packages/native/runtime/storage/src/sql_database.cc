@@ -5,7 +5,7 @@
 
 #include "iwn/storage/sql_database.h"
 
-#include <unistd.h>
+#include "../../compat/iwn_posix.h"
 
 #include "iwn/storage/fs_util.h"
 #include "sqlite3.h"
@@ -313,10 +313,10 @@ void SqlService::Delete(const std::string& name, DoneCallback cb) {
   }
   std::string path = base_dir_ + "/" + name;
   std::thread([path, cb = std::move(cb)] {
-    bool missing = access(path.c_str(), F_OK) != 0;
-    unlink((path + "-wal").c_str());
-    unlink((path + "-shm").c_str());
-    if (!missing && unlink(path.c_str()) != 0) {
+    bool missing = iwn_access(path.c_str(), F_OK) != 0;
+    iwn_unlink((path + "-wal").c_str());
+    iwn_unlink((path + "-shm").c_str());
+    if (!missing && iwn_unlink(path.c_str()) != 0) {
       cb("cannot delete " + path);
       return;
     }

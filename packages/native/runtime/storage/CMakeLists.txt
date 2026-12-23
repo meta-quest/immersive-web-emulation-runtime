@@ -48,7 +48,7 @@ if(NOT TARGET iwn_sqlite3)
     SQLITE_USE_ALLOCA
     SQLITE_LIKE_DOESNT_MATCH_BLOBS
     SQLITE_MAX_EXPR_DEPTH=0
-    HAVE_USLEEP=1
+    $<$<NOT:$<BOOL:${WIN32}>>:HAVE_USLEEP=1>
   )
   target_compile_options(iwn_sqlite3 PRIVATE -w -O2)
   set_target_properties(iwn_sqlite3 PROPERTIES POSITION_INDEPENDENT_CODE ON)
@@ -62,6 +62,18 @@ target_compile_options(iwn_storage_core PRIVATE -Wall -Wextra -Wno-unused-parame
 set_target_properties(iwn_storage_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 if(ANDROID)
   target_link_libraries(iwn_storage_core PUBLIC z log)
+elseif(WIN32)
+  # No system zlib on Windows: the two files the KV store's crc32 needs, from the third-party zlib.
+  if(NOT TARGET iwn_zlib_crc32)
+    set(_iwn_zlib "${IWN_THIRD_PARTY_DIR}/zlib")
+    if(NOT EXISTS "${_iwn_zlib}/crc32.c")
+      message(FATAL_ERROR "Windows: zlib's sources are needed in IWN_THIRD_PARTY_DIR/zlib (scripts/fetch-third-party.sh)")
+    endif()
+    add_library(iwn_zlib_crc32 STATIC "${_iwn_zlib}/crc32.c" "${_iwn_zlib}/zutil.c")
+    target_include_directories(iwn_zlib_crc32 SYSTEM PUBLIC "${_iwn_zlib}")
+    target_compile_options(iwn_zlib_crc32 PRIVATE -w)
+  endif()
+  target_link_libraries(iwn_storage_core PUBLIC iwn_zlib_crc32)
 else()
   find_package(ZLIB REQUIRED)
   target_link_libraries(iwn_storage_core PUBLIC ZLIB::ZLIB dl)
@@ -76,7 +88,7 @@ if(TARGET iwn_v8 OR IWN_V8_INCLUDE_DIR)
   if(TARGET iwn_v8)
     target_link_libraries(iwn_storage PUBLIC iwn_v8)
   else()
-    target_include_directories(iwn_storage PUBLIC ${IWN_V8_INCLUDE_DIR})
+    target_include_directories(iwn_storage PUBLIC ${IWN_V8_INCLUDE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/../v8compat/include)
     target_compile_definitions(iwn_storage PUBLIC V8_GN_HEADER)
   endif()
   if(TARGET iwn_core)

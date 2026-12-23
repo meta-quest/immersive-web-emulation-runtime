@@ -20,6 +20,7 @@ import {
   warn,
 } from './env.ts';
 import { getPageSelection } from './document.ts';
+import { inlineText, resolvedLayout } from './layout.ts';
 
 export class ScreenOrientation extends BaseEventTarget {
   get type(): string {
@@ -138,7 +139,10 @@ export const CSS = Object.freeze({
   registerProperty(): void {},
 });
 
-/** getComputedStyle: a read-only copy of the element's inline declarations (there is no cascade or layout). */
+/**
+ * getComputedStyle: a read-only copy of the element's inline declarations (there is no cascade), with the box
+ * values (width, height, positioned offsets) resolved to pixels as a browser reports them (layout.ts).
+ */
 export function getComputedStyle(
   el: unknown,
   _pseudo?: string | null,
@@ -152,14 +156,11 @@ export function getComputedStyle(
       "Failed to execute 'getComputedStyle' on 'Window': parameter 1 is not of type 'Element'.",
     );
   }
-  const inline = el as {
-    _style?: CSSStyleDeclaration | null;
-    getAttribute?: (n: string) => string | null;
-  };
-  const text = inline._style
-    ? inline._style.cssText
-    : (inline.getAttribute?.('style') ?? '');
-  return createStyle(text, null, true);
+  const resolved = resolvedLayout(el);
+  if (resolved.size === 0) return createStyle(inlineText(el), null, true);
+  const style = createStyle(inlineText(el), null);
+  for (const [name, value] of resolved) style.setProperty(name, value);
+  return createStyle(style.cssText, null, true);
 }
 
 /** Defines the DOM-3 window members on the page global (missing ones only unless mode is 'all'). */

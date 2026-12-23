@@ -900,3 +900,34 @@ describe(
     });
   },
 );
+
+describe('canvas element size (HTML)', () => {
+  it('starts from the width/height content attributes, 300x150 when absent or invalid', async () => {
+    const { installCanvasElementSupport } = await import('../src/canvas.ts');
+    class FakeCanvas {
+      attrs = new Map<string, string>();
+      getAttribute(k: string) {
+        return this.attrs.get(k) ?? null;
+      }
+      setAttribute(k: string, v: string) {
+        this.attrs.set(k, v);
+      }
+    }
+    installCanvasElementSupport(FakeCanvas.prototype);
+    const sized = new FakeCanvas() as FakeCanvas & {
+      width: number;
+      height: number;
+    };
+    sized.setAttribute('width', '64');
+    sized.setAttribute('height', '32');
+    assert.deepEqual([sized.width, sized.height], [64, 32]);
+    const plain = new FakeCanvas() as FakeCanvas & {
+      width: number;
+      height: number;
+    };
+    plain.setAttribute('width', 'junk');
+    assert.deepEqual([plain.width, plain.height], [300, 150]);
+    sized.width = 10;
+    assert.equal(sized.getAttribute('width'), '10');
+  });
+});

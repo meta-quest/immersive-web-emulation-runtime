@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 #include "context.h"
 
-#include <pthread.h>
+#include "../../compat/iwn_posix.h"
 
 #include <algorithm>
 #include <chrono>
@@ -180,7 +180,7 @@ bool Context::startRendering() {
 }
 
 void Context::offlineThread() {
-  pthread_setname_np(pthread_self(), "iwn-audio-offl");
+  iwn_set_thread_name("iwn-audio-offl");
   running_.store(true);
   Graph::storeShared(&block_->shared[kSharedState], 1);
   for (uint32_t f = 0; f < length_ && !closed_.load(std::memory_order_relaxed); f += kQuantum) {

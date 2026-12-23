@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: MIT
 #include "decode.h"
 
-#include <pthread.h>
+#include "../../compat/iwn_posix.h"
 
 #include <algorithm>
 #include <atomic>
@@ -419,7 +419,7 @@ struct DecodePool {
       threads.emplace_back([this, i] {
         char name[16];
         snprintf(name, sizeof name, "iwn-audio-dec%d", i);
-        pthread_setname_np(pthread_self(), name);
+        iwn_set_thread_name(name);
         for (;;) {
           DecodeJob job;
           {

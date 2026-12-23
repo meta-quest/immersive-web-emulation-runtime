@@ -155,7 +155,7 @@ binding draws `ImageBitmap`/`HTMLImageElement` handles straight from the image m
 
 ## Measured
 
-- Host: unit tests 39/39; web/canvas2d 145 tests (golden images, metrics, unit, WebGL interop with Mesa, C2D-12
+- Host: unit tests 39/39; web/canvas2d 145 tests (golden images, metrics, unit, WebGL interop through the bundled ANGLE, C2D-12
   allocation probe). Golden status vs Chrome 145: `web/canvas2d/README.md` (88 of 100 within 2 %, 12 with documented
   anti-aliasing bounds; measureText widths equal to Chrome's in all 81 rows).
 - Quest 3S, 2026-10-20, release APK (runtime snapshot of that afternoon with the

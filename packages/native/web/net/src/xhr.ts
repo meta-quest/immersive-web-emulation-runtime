@@ -639,7 +639,7 @@ export class XMLHttpRequest extends XHREventTarget {
         return this.#syncError(
           gen,
           'NetworkError',
-          `XMLHttpRequest: origin not allowed (native.network.allow): ${href}`,
+          `XMLHttpRequest: origin not allowed: ${href}`,
         );
       }
       const flat: string[] = [];

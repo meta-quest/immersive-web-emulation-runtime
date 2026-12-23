@@ -779,6 +779,60 @@ test('DOM-10: DOMParser, XMLSerializer and the geometry interfaces', () => {
   assert.equal(run(`structuredClone(new DOMRect(1, 2, 3, 4)).width`), 3);
 });
 
+test('DOM-3: getComputedStyle resolves box lengths like a browser (screen-space layout helpers)', () => {
+  const { run } = createDomContext({ html: '<body></body>' });
+  // The pattern @iwsdk/core's ScreenSpace uses: a hidden 100vw x 100vh container, a sized child, read back in px.
+  const dims = run(`(() => {
+    const c = document.createElement('div');
+    c.style.width = '100vw'; c.style.height = '100vh'; c.style.position = 'absolute'; c.style.visibility = 'hidden';
+    const e = document.createElement('div');
+    document.body.appendChild(c);
+    const read = (w, h) => { e.style.width = w; e.style.height = h; c.appendChild(e); const s = getComputedStyle(e); return [s.width, s.height]; };
+    const out = [read('25vw', '25vh'), read('50%', '20px'), read('calc(100% - 2 * 10px)', 'calc(50vh + 1em)'), read('10vmin', '3rem')];
+    document.body.removeChild(c);
+    out.push(getComputedStyle(e).width); // detached: the inline value
+    return JSON.stringify(out);
+  })()`);
+  assert.deepEqual(JSON.parse(dims), [
+    ['320px', '180px'],
+    ['640px', '20px'],
+    ['1260px', '376px'],
+    ['72px', '48px'],
+    '10vmin',
+  ]);
+  const pos = run(`(() => {
+    const c = document.createElement('div');
+    c.style.width = '100vw'; c.style.height = '100vh'; c.style.position = 'relative';
+    const e = document.createElement('div');
+    document.body.appendChild(c); c.appendChild(e);
+    const read = (t, b, l, r) => {
+      e.style.position = 'absolute'; e.style.width = '200px'; e.style.height = '100px';
+      e.style.top = t; e.style.bottom = b; e.style.left = l; e.style.right = r;
+      const s = getComputedStyle(e); return [s.top, s.left];
+    };
+    return JSON.stringify([read('20px', 'auto', '5%', 'auto'), read('auto', '20px', 'auto', '10px'), read('auto', 'auto', 'auto', 'auto'), read('calc(50% - 50px)', 'auto', 'auto', '50%')]);
+  })()`);
+  assert.deepEqual(JSON.parse(pos), [
+    ['20px', '64px'],
+    ['600px', '1070px'],
+    ['0px', '0px'],
+    ['310px', '440px'],
+  ]);
+  // Unpositioned elements keep `auto` offsets; display:none keeps inline values.
+  assert.equal(
+    run(
+      `(() => { const d = document.createElement('div'); d.style.top = '5px'; document.body.appendChild(d); return getComputedStyle(d).top + '|' + getComputedStyle(d).width; })()`,
+    ),
+    '5px|1280px',
+  );
+  assert.equal(
+    run(
+      `(() => { const d = document.createElement('div'); d.style.display = 'none'; d.style.width = '50%'; document.body.appendChild(d); return getComputedStyle(d).width; })()`,
+    ),
+    '50%',
+  );
+});
+
 test('DOM-3: window members, Window instanceof, getComputedStyle, dialogs log and return defaults', () => {
   const { run } = createDomContext({
     html: '<body><div id="d" style="width: 7px"></div></body>',

@@ -325,6 +325,11 @@ const EXT_METHODS: Record<string, Record<string, Function>> = {
         const on = (r ? 1 : 0) + (g ? 1 : 0) + (b ? 1 : 0) + (a ? 1 : 0);
         gl._bufMaskPartial =
           on % 4 !== 0 ? gl._bufMaskPartial | bit : gl._bufMaskPartial & ~bit;
+        const at = (buf >>> 0) * 4;
+        gl._colorMasks[at] = r ? 1 : 0;
+        gl._colorMasks[at + 1] = g ? 1 : 0;
+        gl._colorMasks[at + 2] = b ? 1 : 0;
+        gl._colorMasks[at + 3] = a ? 1 : 0;
       }
       indexed(
         gl,
@@ -408,7 +413,7 @@ const EXT_METHODS: Record<string, Record<string, Function>> = {
   },
   WebGLProvokingVertex: {
     provokingVertexWEBGL(this: ExtThis, mode: number): void {
-      // Only exposed when the driver has GL_ANGLE/EXT_provoking_vertex (absent on Adreno and Mesa ES).
+      // Never reached: the extension is not exposed (runtime/gl/gen/binding-table.mjs), as there is no native for it.
       void mode;
       this._gl._e(E.INVALID_OPERATION, 'provokingVertexWEBGL');
     },

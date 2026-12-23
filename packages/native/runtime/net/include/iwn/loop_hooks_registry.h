@@ -26,13 +26,15 @@
 namespace iwn {
 
 namespace loop_hooks_detail {
+// Never destroyed: worker threads (image decode, net) may complete jobs while the process runs its exit handlers and
+// static destructors, and lock this from there (a destroyed mutex aborted the runtime child at exit on macOS).
 inline std::mutex& Mutex() {
-  static std::mutex mu;
-  return mu;
+  static std::mutex* mu = new std::mutex();
+  return *mu;
 }
 inline std::map<const void*, const IwnLoopHooks*>& Map() {
-  static std::map<const void*, const IwnLoopHooks*> map;
-  return map;
+  static auto* map = new std::map<const void*, const IwnLoopHooks*>();
+  return *map;
 }
 }  // namespace loop_hooks_detail
 

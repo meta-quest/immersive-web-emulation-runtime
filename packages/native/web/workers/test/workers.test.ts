@@ -406,6 +406,8 @@ test('errors: worker global first, then the Worker (ErrorEvent), preventDefault 
         l.realm === 'main' && /\[worker \d+ 'logged'\] Uncaught/.test(l.text),
     ),
   );
+  // ErrorEvent.message already starts with "Uncaught": the log does not repeat it.
+  assert.ok(!world.logs.some((l) => l.text.includes('Uncaught Uncaught')));
 });
 
 test('a script that fails to load fires a plain error event (WRK-7)', async () => {

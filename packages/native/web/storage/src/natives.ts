@@ -45,6 +45,16 @@ export interface StorageNatives {
   ): void;
 
   estimate(): { usage: number; quota: number };
+
+  /**
+   * Optional sessionStorage backing kept by the host for the life of its "tab" (HTML: sessionStorage survives
+   * reloads of the same top-level browsing context). Hosts that recreate the page realm on reload provide it (the
+   * Node runtime); without it sessionStorage lives in memory for one realm.
+   */
+  sessionOpen?(): string[];
+  sessionSet?(key: string, value: string): void;
+  sessionRemove?(key: string): void;
+  sessionClear?(): void;
 }
 
 export type SqlArea = 'idb' | 'cache';

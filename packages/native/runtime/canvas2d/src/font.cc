@@ -8,10 +8,7 @@
 // Font faces over FreeType (outlines, names, metrics, COLR v0) and HarfBuzz (cmap, shaping); CBDT colour strikes
 // parsed here from the OpenType CBLC/CBDT table formats and decoded with stb_image.
 
-#include <fcntl.h>
-#include <sys/mman.h>
-#include <sys/stat.h>
-#include <unistd.h>
+#include "../../compat/iwn_posix.h"
 
 #include <algorithm>
 #include <cstring>
@@ -132,7 +129,7 @@ std::shared_ptr<FontBytes> FontBytes::Copy(const uint8_t* data, size_t size) {
 }
 
 std::shared_ptr<FontBytes> FontBytes::MapFile(const std::string& path) {
-  int fd = open(path.c_str(), O_RDONLY | O_CLOEXEC);
+  int fd = iwn_open(path.c_str(), O_RDONLY | O_CLOEXEC);
   if (fd < 0) return nullptr;
   struct stat st;
   if (fstat(fd, &st) != 0 || st.st_size <= 0) {

@@ -6,7 +6,7 @@
  */
 
 // Regression tests: each case failed before its fix.
-// Real driver (host addon over Mesa); skipped when the addon is not built.
+// Real driver (host addon over its bundled ANGLE); skipped when the addon is not built.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

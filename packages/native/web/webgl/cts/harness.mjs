@@ -34,9 +34,11 @@ import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
-// Mesa's GLSL compiler recurses deeply on the large generated shaders of some GLSL pages and overflows the default
-// 8 MB main-thread stack (SIGSEGV inside libgallium). Re-run this script with a 256 MB stack limit.
-if (!process.env.IWN_CTS_BIG_STACK) {
+// Driver GLSL compilers can recurse deeply on the large generated shaders of some GLSL pages and overflow the default
+// 8 MB main-thread stack (SIGSEGV inside libgallium). Re-run this script with a 256 MB stack limit (or the hard limit
+// where that is lower: 64 MB on macOS).
+// (POSIX only: Windows has no ulimit, and the deep compiles run on the addon's 64 MB-stack worker threads there.)
+if (!process.env.IWN_CTS_BIG_STACK && process.platform !== 'win32') {
   const { spawnSync } = await import('node:child_process');
   const quoted = [
     process.execPath,
@@ -48,7 +50,10 @@ if (!process.env.IWN_CTS_BIG_STACK) {
     .join(' ');
   const r = spawnSync(
     '/bin/sh',
-    ['-c', `ulimit -s 262144 2>/dev/null; exec ${quoted}`],
+    [
+      '-c',
+      `ulimit -s 262144 2>/dev/null || ulimit -s hard 2>/dev/null; exec ${quoted}`,
+    ],
     {
       stdio: 'inherit',
       env: { ...process.env, IWN_CTS_BIG_STACK: '1' },
@@ -63,7 +68,12 @@ for (let i = 2; i < process.argv.length; i++) {
   else args[a.replace(/^--/, '')] = process.argv[++i];
 }
 const ROOT =
-  args.root ?? path.join(os.homedir(), '.cache/iwn-webgl-cts/sdk-tests');
+  args.root ??
+  path.join(
+    process.env.IWN_WEBGL_CTS ??
+      path.join(os.homedir(), '.cache', 'iwn-webgl-cts'),
+    'sdk-tests',
+  );
 const LIST = args.list ?? path.join(here, 'subset.txt');
 const TIMEOUT = Number(args.timeout ?? 30000);
 const PASSES = args.webgl === '1' ? [1] : args.webgl === '2' ? [2] : [2, 1];
@@ -95,11 +105,12 @@ let setCurrentPage = () => {};
     `const { workerData } = require('node:worker_threads');
      const fs = require('node:fs');
      setInterval(() => {
-       const m = /VmRSS:\\s+(\\d+) kB/.exec(fs.readFileSync('/proc/' + workerData.pid + '/status', 'utf8'));
-       if (m && Number(m[1]) * 1024 > workerData.maxRss) {
+       // The process's resident set (process-wide, also from a worker): the same number on every host OS.
+       const rss = process.memoryUsage.rss();
+       if (rss > workerData.maxRss) {
          const c = workerData.current;
          const page = Buffer.from(c.subarray(0, Math.max(0, c.indexOf(0)))).toString();
-         fs.writeSync(2, 'CTS memory guard: RSS ' + (Number(m[1]) >> 10) + ' MB > limit while running ' + page + '; killing the run\\n');
+         fs.writeSync(2, 'CTS memory guard: RSS ' + Math.round(rss / 1048576) + ' MB > limit while running ' + page + '; killing the run\\n');
          process.kill(workerData.pid, 'SIGKILL');
        }
      }, 200);`,

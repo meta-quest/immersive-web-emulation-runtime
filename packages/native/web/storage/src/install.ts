@@ -18,7 +18,7 @@
 import type { StorageNatives } from './natives.ts';
 import {
   createLocalStorage,
-  createStorage,
+  createSessionStorage,
   runtimeItem,
   setRuntimeItem,
   Storage,
@@ -95,7 +95,7 @@ export function installStorage(
     enumerable: true,
   });
   Object.defineProperty(g, 'sessionStorage', {
-    get: () => (session ??= createStorage([], null)),
+    get: () => (session ??= createSessionStorage(natives)),
     configurable: true,
     enumerable: true,
   });

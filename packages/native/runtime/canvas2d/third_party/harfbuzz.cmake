@@ -9,7 +9,7 @@ if(NOT TARGET iwn_harfbuzz)
   add_library(iwn_harfbuzz STATIC ${IWN_HARFBUZZ_DIR}/src/harfbuzz.cc)
   target_include_directories(iwn_harfbuzz SYSTEM PUBLIC ${IWN_HARFBUZZ_DIR}/src)
   target_compile_definitions(iwn_harfbuzz PRIVATE
-    HAVE_PTHREAD=1
+    $<$<NOT:$<BOOL:${WIN32}>>:HAVE_PTHREAD=1>  # Windows: HarfBuzz uses its Win32 mutex
     HB_DISABLE_DEPRECATED
     HB_NO_ATEXIT
     HB_NO_BUFFER_MESSAGE

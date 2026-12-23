@@ -5,8 +5,8 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-// Loads the host test addon (runtime/gl built with -DIWN_GL_NODE_ADDON=ON: the generated natives on Mesa's
-// surfaceless ES 3.2) so tests run the real binding against a real driver. Returns null when not built.
+// Loads the host test addon (runtime/gl built with -DIWN_GL_NODE_ADDON=ON: the generated natives on the bundled
+// ANGLE) so tests run the real binding against a real driver. Returns null when not built.
 
 import { createRequire } from 'node:module';
 import { existsSync } from 'node:fs';

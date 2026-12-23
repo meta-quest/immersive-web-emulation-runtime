@@ -128,6 +128,11 @@ export interface GlueConfig {
   /** The app URL (DOM-5): origin + path + query + hash. Default `https://app.local/`. */
   url?: string;
   /**
+   * Discrete media feature values that differ from the headset's (matchMedia, DOM-3), e.g.
+   * `{ "prefers-color-scheme": "light" }` for a host that stands in for a desktop browser.
+   */
+  media?: Record<string, string>;
+  /**
    * `navigator.userAgent` policy (DOM-4, open question 2): `honest` (default) or `quest-browser`
    * (adds `OculusBrowser/<v>` and `Chrome/<v>` tokens), or a literal string used as is.
    */

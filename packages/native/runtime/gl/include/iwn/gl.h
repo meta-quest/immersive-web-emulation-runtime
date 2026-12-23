@@ -39,15 +39,25 @@ struct InitOptions {
   uint64_t shaderCacheMaxBytes = 32ull << 20;
   std::string shaderCacheKey;               // e.g. ro.build.fingerprint + "|" + versionCode
   bool robustAccess = false;                // GL-11: decision pending (spec open question 4)
+  std::string angleDir;                     // hosts: the ANGLE bundle (IWN_ANGLE_DIR overrides it)
 };
 
 bool Init(const InitOptions& options);
+// Why Init failed ("" when it succeeded or was not called): a message for the developer.
+const std::string& LastInitError();
 EGLDisplay RootDisplay();
 EGLConfig RootConfig();
 EGLContext RootContext();
 bool MakeRootCurrent();
 EGLContext ContextHandle(uint32_t id);
 bool FlushShaderCache();
+// Writes the shader cache and starts no background writer again. For a host's own exit hook, while its threads still
+// run: Windows ends every other thread before the C exit handlers, which cut a write short.
+void StopShaderCacheWriter();
 void Shutdown();
+// Called first on the process-exit path, before eglTerminate (and by Shutdown): the host stops its own worker threads
+// that might still complete jobs then (native-node: the image decode pool). The hook runs once and stops them for good,
+// so after it Init fails and says so: a host that sets a hook starts WebGL once per process.
+void SetBeforeTerminateHook(void (*hook)());
 
 }  // namespace iwn::gl

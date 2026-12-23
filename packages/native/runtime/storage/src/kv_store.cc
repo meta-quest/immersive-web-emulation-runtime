@@ -5,9 +5,7 @@
 
 #include "iwn/storage/kv_store.h"
 
-#include <fcntl.h>
-#include <sys/stat.h>
-#include <unistd.h>
+#include "../../compat/iwn_posix.h"
 #include <zlib.h>
 
 #include <cerrno>
@@ -143,13 +141,21 @@ bool KvStore::Load(KvEntries* out, std::string* warning) {
   }
   if (corrupt_header) {
     std::string aside = options_.path + ".corrupt";
-    rename(options_.path.c_str(), aside.c_str());
+    const bool moved = iwn_replace_file(options_.path.c_str(), aside.c_str()) == 0;
+#if defined(_WIN32)
+    if (!moved) {  // another program has it open: leave it alone, as below it would be cut to zero
+      if (warning) *warning = "unreadable storage file cannot be moved to " + aside + ": " + std::strerror(errno);
+      return false;
+    }
+#else
+    (void)moved;
+#endif
     if (warning) *warning = "unreadable storage file moved to " + aside;
     replica_.clear();
     live_bytes_ = 0;
     exists = false;
   }
-  fd_ = open(options_.path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0600);
+  fd_ = iwn_open(options_.path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0600);
   if (fd_ < 0) {
     if (warning) *warning = std::string("cannot open ") + options_.path + ": " + std::strerror(errno);
     return false;
@@ -165,10 +171,10 @@ bool KvStore::Load(KvEntries* out, std::string* warning) {
     FsyncDir(options_.path);
     good = sizeof kMagic;
   } else if (good != data.size()) {
-    if (ftruncate(fd_, static_cast<off_t>(good)) == 0) fdatasync(fd_);
+    if (ftruncate(fd_, static_cast<iwn_off_t>(good)) == 0) fdatasync(fd_);
   }
   log_bytes_ = good;
-  lseek(fd_, static_cast<off_t>(good), SEEK_SET);
+  iwn_lseek(fd_, static_cast<iwn_off_t>(good), SEEK_SET);
   if (out) {
     for (const auto& kv : replica_) out->emplace_back(kv.first, kv.second);
   }
@@ -247,6 +253,10 @@ KvStore::Stats KvStore::stats() {
 }
 
 bool KvStore::AppendOps(bool clear, const PendingMap& ops, std::string* error) {
+  if (fd_ < 0) {
+    *error = "append failed: the log is not open";
+    return false;
+  }
   std::string buf;
   if (clear) EncodeOp(Op{kOpClear, {}, {}}, &buf);
   for (const auto& [k, v] : ops) EncodeOp(v ? Op{kOpSet, k, *v} : Op{kOpRemove, k, {}}, &buf);
@@ -266,8 +276,8 @@ bool KvStore::AppendOps(bool clear, const PendingMap& ops, std::string* error) {
   if (!ok) {
     *error = std::string("append failed: ") + std::strerror(errno);
     // Cut a partial record off again so later appends never follow it.
-    if (ftruncate(fd_, static_cast<off_t>(start)) == 0) fdatasync(fd_);
-    lseek(fd_, static_cast<off_t>(start), SEEK_SET);
+    if (ftruncate(fd_, static_cast<iwn_off_t>(start)) == 0) fdatasync(fd_);
+    iwn_lseek(fd_, static_cast<iwn_off_t>(start), SEEK_SET);
     return false;
   }
   log_bytes_ += buf.size();
@@ -286,27 +296,47 @@ bool KvStore::Compact(std::string* error) {
   }
   if (!WriteFileDurably(tmp, buf)) {
     *error = std::string("snapshot write failed: ") + std::strerror(errno);
-    unlink(tmp.c_str());
+    iwn_unlink(tmp.c_str());
     return false;
   }
+#if defined(_WIN32)
+  // Windows replaces a file only while nobody has either one open: close the log, replace it, open it again. When it
+  // cannot be replaced (another program has it open) the old log stays in use, so later writes still land in it.
+  if (fd_ >= 0) close(fd_);
+  const bool replaced = iwn_replace_file(tmp.c_str(), options_.path.c_str()) == 0;
+  if (!replaced) {
+    *error = std::string("rename failed: ") + std::strerror(errno);
+    iwn_unlink(tmp.c_str());
+  }
+  fd_ = iwn_open(options_.path.c_str(), O_RDWR | O_CLOEXEC);
+  if (fd_ < 0) {
+    *error = std::string("cannot reopen the log: ") + std::strerror(errno);
+    return false;
+  }
+  if (!replaced) {
+    iwn_lseek(fd_, static_cast<iwn_off_t>(log_bytes_), SEEK_SET);
+    return false;
+  }
+#else
   // Open the new file before the rename: once renamed, appends must go to it
   // (never to the old, unlinked inode).
-  int fd = open(tmp.c_str(), O_RDWR | O_CLOEXEC);
+  int fd = iwn_open(tmp.c_str(), O_RDWR | O_CLOEXEC);
   if (fd < 0) {
     *error = std::string("cannot reopen snapshot: ") + std::strerror(errno);
-    unlink(tmp.c_str());
+    iwn_unlink(tmp.c_str());
     return false;
   }
-  if (rename(tmp.c_str(), options_.path.c_str()) != 0) {
+  if (iwn_replace_file(tmp.c_str(), options_.path.c_str()) != 0) {
     *error = std::string("rename failed: ") + std::strerror(errno);
     close(fd);
-    unlink(tmp.c_str());
+    iwn_unlink(tmp.c_str());
     return false;
   }
   FsyncDir(options_.path);
   if (fd_ >= 0) close(fd_);
   fd_ = fd;
-  lseek(fd_, 0, SEEK_END);
+#endif
+  iwn_lseek(fd_, 0, SEEK_END);
   log_bytes_ = buf.size();
   std::lock_guard<std::mutex> lock(mu_);
   stats_.bytes_written += buf.size();

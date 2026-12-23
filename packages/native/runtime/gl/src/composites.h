@@ -6,7 +6,7 @@
  */
 
 // V8-independent core of the GL module: reflection records, shader status, zero-initialisation,
-// multi-draw, sync ids, context registry glue. Host-testable against Mesa or a recording GlApi.
+// multi-draw, sync ids, context registry glue. Host-testable against the bundled ANGLE or a recording GlApi.
 #pragma once
 
 #include <cstdint>

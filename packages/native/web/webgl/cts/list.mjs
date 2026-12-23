@@ -22,6 +22,9 @@ function versionCmp(a, b) {
   return 0;
 }
 
+/** A CTS page path in the list's form (forward slashes, whatever the host OS). */
+const posix = (p) => p.split(path.sep).join('/');
+
 /** Pages listed by `<dirRel>/00_test_list.txt` (recursively) for suite `version`, as the official runner does. */
 function listedTests(ROOT, dirRel, version) {
   const out = [];
@@ -45,9 +48,9 @@ function listedTests(ROOT, dirRel, version) {
       (max && versionCmp(version, max) > 0)
     )
       continue;
-    const rel = path.join(dirRel, name);
+    const rel = posix(path.join(dirRel, name));
     if (name.endsWith('.txt'))
-      out.push(...listedTests(ROOT, path.dirname(rel), version));
+      out.push(...listedTests(ROOT, path.posix.dirname(rel), version));
     else out.push(rel);
   }
   return out;
@@ -75,6 +78,26 @@ export function expandList(ROOT, LIST, pass, filterRe, where = 'host') {
         if (w[1] !== where) continue;
         p = w[2];
       }
+      // es30: hosts whose ANGLE contexts are ES 3.0 (Metal on macOS, D3D11 on Windows), not ES 3.1 (Vulkan on Linux)
+      const es = /^es30:(.*)$/.exec(p);
+      if (es) {
+        if (where !== 'host' || !['darwin', 'win32'].includes(process.platform))
+          continue;
+        p = es[1];
+      }
+      // d3d11: ANGLE's D3D11 backend (Windows, GPU or WARP); d3d11-gpu: a hardware adapter only; warp: WARP only
+      // (IWN_GL_SOFTWARE=1). Failures of the backend or of Windows' rasterizer, documented in native-node's README.
+      const d3d = /^(d3d11|d3d11-gpu|warp):(.*)$/.exec(p);
+      if (d3d) {
+        const software =
+          !!process.env.IWN_GL_SOFTWARE && process.env.IWN_GL_SOFTWARE !== '0';
+        const applies =
+          where === 'host' &&
+          process.platform === 'win32' &&
+          (d3d[1] === 'd3d11' || (d3d[1] === 'warp') === software);
+        if (!applies) continue;
+        p = d3d[2];
+      }
       const m = /^v([12]):(.*)$/.exec(p);
       if (m) {
         if (Number(m[1]) !== pass) continue;
@@ -94,14 +117,15 @@ export function expandList(ROOT, LIST, pass, filterRe, where = 'host') {
           for (const f of fs.readdirSync(d).sort()) {
             const p = path.join(d, f);
             if (fs.statSync(p).isDirectory()) walk(p);
-            else if (f.endsWith('.html')) out.push(path.relative(ROOT, p));
+            else if (f.endsWith('.html'))
+              out.push(posix(path.relative(ROOT, p)));
           }
         };
         walk(full);
       }
     } else {
       // a single page: keep it only if its directory's list includes it for this version
-      const dir = path.dirname(e);
+      const dir = path.posix.dirname(e);
       const listed = fs.existsSync(path.join(ROOT, dir, '00_test_list.txt'))
         ? listedTests(ROOT, dir, version)
         : [e];

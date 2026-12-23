@@ -1,6 +1,6 @@
 # GL-CTS-1 subset of the Khronos WebGL conformance suite (sdk/tests at the commit in cts/fetch-cts.sh).
 # One directory or file per line; "!path reason" excludes a test (the reason goes into the report).
-# Host: node cts/harness.mjs [--json report.json]   (Mesa llvmpipe through the GL addon)
+# Host: node cts/harness.mjs [--json report.json]   (the bundled ANGLE, Vulkan on lavapipe, through the GL addon)
 # Device: node cts/device-build.mjs ... && node cts/device-run.mjs --serial <s> --apk ... --json report.json
 # The other tex-image-and-sub-image directories (canvas, image, image_bitmap_*, svg_image, video) need Canvas 2D,
 # image decode or video sources the Node harness does not have.
@@ -100,7 +100,7 @@ conformance/glsl
 # --- excluded: decisions pending or out of scope
 !conformance/rendering/draw-elements-out-of-bounds.html GL-11: index range checking vs robust access is undecided (spec open question 4)
 !conformance/rendering/gl-drawelements.html GL-11: index range checking vs robust access is undecided (spec open question 4)
-!host:conformance/extensions/khr-parallel-shader-compile.html compile stress test; minutes on llvmpipe (GL-20 runs on device)
+!host:conformance/extensions/khr-parallel-shader-compile.html compile stress test; minutes and >8 GB RSS on the CPU rasterizer (GL-20 runs on device)
 !conformance/extensions/oes-vertex-array-object.html needs ../demos/google/resources (not in the sdk/tests archive)
 !conformance/extensions/oes-vertex-array-object-bufferData.html needs ../demos/google/resources (not in the sdk/tests archive)
 !conformance/extensions/webgl-webcodecs-video-frame.html proposal extension, video (not offered)
@@ -112,12 +112,28 @@ conformance/glsl
 !conformance/extensions/oes-standard-derivatives.html validator-only part (#extension after code)
 !conformance2/programs/active-built-in-attribs.html driver reports gl_VertexID as an active attribute differently (reflection is the driver's)
 
-# --- excluded: driver behaviour on Mesa llvmpipe (host only; these run on device)
-!host:conformance/uniforms/gl-uniformmatrix4fv.html Mesa drops uniforms that only feed an uninitialised gl_Position
-!host:conformance2/extensions/webgl-clip-cull-distance.html one cull-distance pixel differs on llvmpipe
-!host:conformance2/rendering/blitframebuffer-filter-outofbounds.html llvmpipe LINEAR blit samples outside the source rect at edges
-!host:conformance2/query/occlusion-query-scissor.html llvmpipe reports some scissored occlusion results as 0
-!host:conformance/extensions/ext-shader-texture-lod.html Mesa has no GL_EXT_shader_texture_lod for ESSL 1.00 (WebGL 1 surface)
+# --- excluded on ES 3.0 hosts (ANGLE on Metal and D3D11; accepted gap): WebGL requires INVALID_OPERATION when a draw's
+#     colour buffer type does not match the fragment output type; the binding reads output types with
+#     glGetProgramResource* (ES 3.1), so on ES 3.0 contexts the invalid draw renders instead. No valid content changes.
+!es30:conformance2/rendering/draw-buffers.html ES 3.0 context: no fragment output type validation
+!es30:conformance2/rendering/fs-color-type-mismatch-color-buffer-type.html ES 3.0 context: no fragment output type validation
+!es30:conformance2/extensions/oes-draw-buffers-indexed.html ES 3.0 context: no fragment output type validation (type-mismatch cases)
+
+# --- excluded on Windows: ANGLE's D3D11 backend at the pinned commit (GPU and WARP alike) and Windows' rasterizers.
+#     None of these features is used by IWSDK; native-node's README ("Known differences") describes each.
+!d3d11:conformance2/glsl3/tricky-loop-conditions.html D3D11/HLSL: a loop condition with an assignment side effect computes a wrong value (silent wrong result)
+!d3d11:conformance2/glsl3/texture-bias.html D3D11: texture() bias on some samplers off by one level (HLSL SampleBias)
+!d3d11:conformance2/rendering/framebuffer-render-to-layer.html D3D11: a TEXTURE_3D layer with a depth renderbuffer is FRAMEBUFFER_UNSUPPORTED
+!d3d11:conformance2/rendering/framebuffer-render-to-layer-angle-issue.html D3D11: rendering to layers of 2D-array/3D textures
+!d3d11:conformance2/extensions/required-extensions.html D3D11 exposes ETC2 (WEBGL_compressed_texture_etc) but not ETC1; the page requires both or neither
+!d3d11-gpu:conformance2/textures/misc/tex-3d-mipmap-levels-intel-bug.html D3D11 driver: non-zero base level of a 3D texture (NVIDIA)
+!d3d11-gpu:conformance2/textures/misc/tex-mipmap-levels.html D3D11 driver: non-zero base level with texStorage2D (NVIDIA)
+!warp:conformance2/query/occlusion-query.html WARP: occlusion query results do not arrive within the test's timeout
+!warp:conformance2/rendering/blitframebuffer-filter-srgb.html WARP: linear filtering of sRGB blits differs by more than the tolerance
+
+# --- excluded: driver behaviour of the host GL (ANGLE on lavapipe; these run on device)
+!host:conformance/glsl/misc/shader-with-functional-scoping.html ANGLE accepts a local that redeclares a parameter in the function body (ESSL forbids it); known gap, see native-node README
+!host:conformance2/rendering/multisampling-fragment-evaluation.html at 8x MSAA lavapipe writes a colour the fragment shader never produced
 !host:conformance/uniforms/gl-uniform-struct-unused.html test assigns an undeclared global in strict mode (passes only in a browser realm)
 
 # --- excluded: known gaps of the binding (each listed in the stream report; validation not implemented yet)
@@ -142,7 +158,6 @@ conformance/glsl
 !conformance/textures/misc/tex-image-svg-image-no-natural-width-and-height.html needs image decode (stream M4)
 !conformance/textures/misc/texture-video-transparent.html needs video (not supported, documented)
 !conformance/textures/misc/upload-from-srcset-with-empty-data.html needs image decode (stream M4)
-!host:conformance2/extensions/ext-disjoint-timer-query-webgl2.html llvmpipe returns an absolute timestamp for TIME_ELAPSED (GL-26 passes on device: 13 us for 20 draws)
 !conformance2/extensions/ovr_multiview2.html known gap: `#extension GL_OVR_multiview` is accepted (three.js compatibility, GL-24) and one unallocated-storage attachment case raises a driver error (multiview rendering itself passes)
 
 # --- excluded: GLSL validator-only negative tests (GL-CTS-1: the runtime does not claim a GLSL validator; ANGLE
@@ -193,22 +208,21 @@ conformance/glsl
 !conformance2/glsl3/uninitialized-local-global-variables.html known gap: zero-initialisation of uninitialised variables
 !conformance2/glsl3/uniform-block-layout-match.html known gap: default uniform block layout is std140 in WebGL (driver default differs)
 
-# --- excluded: host driver (Mesa llvmpipe) behaviour; the device run decides
-!conformance/glsl/bugs/in-parameter-passed-as-inout-argument-and-global.html driver compiler bug (Mesa and Adreno alias an in parameter passed as inout; ANGLE rewrites it)
-!host:conformance/glsl/variables/glsl-built-ins.html Mesa reports built-in constants that differ from the queried limits
+# --- excluded: driver behaviour; the device run decides
+!conformance/glsl/bugs/in-parameter-passed-as-inout-argument-and-global.html driver compiler bug (Adreno, and ANGLE on lavapipe on the host, alias an in parameter passed as inout)
 
 # --- excluded: needs Canvas 2D drawing (the harness only gives pages scratch ImageData storage)
 !conformance/glsl/samplers/glsl-function-texture2dproj.html needs Canvas 2D (fillRect)
 !conformance/glsl/samplers/glsl-function-texture2dprojlod.html needs Canvas 2D (fillRect)
-!conformance/glsl/bugs/nested-functions-should-not-crash.html driver compiler stress test (Mesa grew to 130 GB RSS; the harness memory guard stops at 8 GB)
+!conformance/glsl/bugs/nested-functions-should-not-crash.html driver compiler stress test (the host compiler grows past the harness memory guard of 8 GB)
 
-# --- excluded on the host only: CPU rasterizer timeouts and performance (llvmpipe), the device run includes them
-!host:conformance/rendering/texture-switch-performance.html performance test; llvmpipe is a CPU rasterizer
+# --- excluded on the host only: CPU rasterizer timeouts and performance (lavapipe), the device run includes them
+!host:conformance/rendering/texture-switch-performance.html performance test; the host rasterizer runs on the CPU
+!host:conformance2/rendering/texture-switch-performance.html performance test; the host rasterizer runs on the CPU
 !device:conformance/rendering/texture-switch-performance.html driver cost: changing a sampler uniform (glUniform1i) runs at 0.74x the baseline frame rate on Adreno; the binding adds < 0.02 us per switch (host measurement)
 !device:conformance2/rendering/texture-switch-performance.html driver cost: as above (0.74x baseline on Adreno)
-!host:conformance/extensions/ext-disjoint-timer-query.html llvmpipe returns an absolute timestamp for TIME_ELAPSED (GL-26 passes on device)
-!conformance/uniforms/out-of-bounds-uniform-array-access.html GL-11: out-of-bounds uniform array reads return driver data without robust access (undecided, spec open question 4; llvmpipe also times out)
-!host:conformance/rendering/multisample-corruption.html times out on llvmpipe (30 s limit)
+!conformance/uniforms/out-of-bounds-uniform-array-access.html GL-11: out-of-bounds uniform array reads return driver data without robust access (undecided, spec open question 4; also times out on the host)
+!host:conformance/rendering/multisample-corruption.html times out on the CPU rasterizer (30 s limit)
 
 # --- excluded on the device only (Quest 3S, Adreno 740 V@0837.0.9; device run cts/device-run.mjs). The Adreno GLSL
 #     compiler accepts programs ANGLE rejects (validator-only, like the sections above), has a few code-generation

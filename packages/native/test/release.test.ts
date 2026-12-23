@@ -96,7 +96,7 @@ describe('package shape', () => {
     );
   });
 
-  test('files whitelist ships the CLI, the template, licences and docs, nothing else', () => {
+  test('files whitelist ships the CLI, the template, the preludes, licences and docs, nothing else', () => {
     for (const f of [
       'bin/',
       'lib/',
@@ -108,7 +108,19 @@ describe('package shape', () => {
       'THIRD_PARTY_NOTICES.txt',
     ])
       assert.ok(pkg.files.includes(f), `files lacks ${f}`);
-    for (const f of pkg.files)
+    // The prelude bundles are shipped on purpose: @iwer/native/preludes hands them (and the bootstrap, the
+    // Canvas 2D fonts and the asset manifest they are read from) to @iwer/native-node and @iwsdk/runtime-node, which
+    // run the same page environment as the APK in Node. Only these built files; no sources.
+    const preludeFiles = [
+      'web/*/dist/*.min.js',
+      'web/glue/dist/glue.NOTICES.txt',
+      'runtime/core/js/bootstrap.js',
+      'runtime/canvas2d/fonts/',
+      'release/template-assets.json',
+    ];
+    for (const f of preludeFiles)
+      assert.ok(pkg.files.includes(f), `files lacks prelude file ${f}`);
+    for (const f of pkg.files.filter((f: string) => !preludeFiles.includes(f)))
       assert.doesNotMatch(
         f,
         /^(src|runtime|web|test|release|packager\/src|packager\/template)\b/,

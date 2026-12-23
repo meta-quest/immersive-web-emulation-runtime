@@ -226,11 +226,15 @@ export const getterMethods = {
           return null;
         }
         if (target === E.COLOR_WRITEMASK) {
-          const b = this._u32;
-          b[0] = b[1] = b[2] = b[3] = 0;
-          this._n.getBooleani_v(target, index, b, 0, 4);
-          const u8 = new Uint8Array(b.buffer, 0, 4);
-          return [u8[0] !== 0, u8[1] !== 0, u8[2] !== 0, u8[3] !== 0];
+          // From the binding's own record (core.ts _colorMasks): the indexed boolean query is ES 3.1.
+          const m = this._colorMasks;
+          const at = index * 4;
+          return [
+            m[at] === 1,
+            m[at + 1] === 1,
+            m[at + 2] === 1,
+            m[at + 3] === 1,
+          ];
         }
         this._n.getIntegeri_v(target, index, this._i32, 0, 4);
         return this._i32[0];

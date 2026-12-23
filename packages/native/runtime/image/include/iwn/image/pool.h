@@ -30,7 +30,12 @@ class TaskPool {
   TaskPool(const TaskPool&) = delete;
   TaskPool& operator=(const TaskPool&) = delete;
 
-  void Post(std::function<void()> job);
+  void Post(std::function<void()> job);  // dropped after Quiesce()
+  // Process exit: drops queued jobs, waits for the running ones and stops the threads, so no job completes while the
+  // exit handlers tear the GL and the loops down. Idempotent.
+  void Quiesce();
+  // Quiesce() on the shared pool if it exists (the gl module's before-terminate hook).
+  static void QuiesceShared();
   size_t queued() const;
   int threads() const { return static_cast<int>(workers_.size()); }
 
@@ -48,6 +53,7 @@ class TaskPool {
   std::deque<std::function<void()>> queue_;
   std::vector<std::thread> workers_;
   bool stopping_ = false;
+  bool quiesced_ = false;
 };
 
 class TransferRegistry {

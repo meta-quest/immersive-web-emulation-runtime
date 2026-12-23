@@ -648,3 +648,20 @@ describe('IDNA shim (NET-13)', () => {
     );
   });
 });
+
+describe('matchMedia host overrides (GlueConfig.media)', () => {
+  test('a desktop-browser host can report light mode; the headset default stays dark', async () => {
+    const { createMatchMedia } = await import('../src/window.ts');
+    const env = { width: () => 800, height: () => 800, dpr: () => 1 };
+    assert.equal(
+      createMatchMedia(env)('(prefers-color-scheme: dark)').matches,
+      true,
+    );
+    const light = createMatchMedia({
+      ...env,
+      discrete: { 'prefers-color-scheme': 'light' },
+    });
+    assert.equal(light('(prefers-color-scheme: light)').matches, true);
+    assert.equal(light('(prefers-color-scheme: dark)').matches, false);
+  });
+});

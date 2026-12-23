@@ -12,6 +12,7 @@
 #include "composites.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <unordered_map>
@@ -251,6 +252,25 @@ ShaderStatus CollectShaderStatus(GLuint shader) {
   return s;
 }
 
+namespace {
+// glGetProgramInterfaceiv / glGetProgramResource* are ES 3.1. Implementations may export them on an ES 3.0 context
+// (ANGLE on D3D11 does) where they fail with INVALID_OPERATION; the fragment outputs then stay unknown, as on a
+// driver without the entry points. Decided once from GL_VERSION ("OpenGL ES 3.1 ..."): all contexts share a version.
+bool HasProgramInterfaceQuery() {
+  static int known = -1;
+  if (known < 0) {
+    const char* v = A().GetString ? reinterpret_cast<const char*>(A().GetString(GL_VERSION)) : nullptr;
+    int major = 0, minor = 0;
+    if (v) {
+      const char* p = std::strstr(v, "OpenGL ES ");
+      if (p) std::sscanf(p + 10, "%d.%d", &major, &minor);
+    }
+    known = (major > 3 || (major == 3 && minor >= 1)) ? 1 : 0;
+  }
+  return known == 1;
+}
+}  // namespace
+
 ProgramRecord CollectProgramRecord(GLuint program) {
   Stats().programInfoCalls++;
   Stats().syncQueries++;
@@ -386,7 +406,7 @@ ProgramRecord CollectProgramRecord(GLuint program) {
 
   // fragment outputs: WebGL 2 draw validation (undefined outputs for active draw buffers, output vs colour
   // buffer base type) without per-draw queries
-  if (A().GetProgramInterfaceiv && A().GetProgramResourceName && A().GetProgramResourceiv) {
+  if (A().GetProgramInterfaceiv && A().GetProgramResourceName && A().GetProgramResourceiv && HasProgramInterfaceQuery()) {
     count = 0;
     maxLen = 0;
     A().GetProgramInterfaceiv(program, GL_PROGRAM_OUTPUT, GL_ACTIVE_RESOURCES, &count);

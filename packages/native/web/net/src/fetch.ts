@@ -416,9 +416,7 @@ async function httpFetch(
   const verdict = checkOrigin(ctx.allow, s.url, env.config.debug);
   if (verdict !== 'allowed') {
     ctx.blocked.report(s.url, verdict);
-    throw networkError(
-      `Failed to fetch ${s.url.href}: origin not allowed (native.network.allow)`,
-    );
+    throw networkError(`Failed to fetch ${s.url.href}: origin not allowed`);
   }
   const natives = env.natives;
   if (!natives)

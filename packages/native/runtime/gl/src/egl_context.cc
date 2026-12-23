@@ -7,27 +7,30 @@
 
 #include "egl_context.h"
 
+#if defined(__ANDROID__)
 #include <sys/stat.h>
 #include <unistd.h>
+#endif
 
 #include <atomic>
 #include <chrono>
+#include <condition_variable>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 #include <memory>
+#include <mutex>
 #include <thread>
 #include <unordered_map>
 #include <vector>
 
 #include "../generated/gl_api.gen.h"
 #include "blob_cache.h"
+#include "egl_dyn.h"
 #include "log.h"
 #include "stats.h"
 
-#ifndef EGL_PLATFORM_SURFACELESS_MESA
-#define EGL_PLATFORM_SURFACELESS_MESA 0x31DD
-#endif
 #ifndef EGL_CONTEXT_OPENGL_ROBUST_ACCESS_EXT
 #define EGL_CONTEXT_OPENGL_ROBUST_ACCESS_EXT 0x30BF
 #endif
@@ -55,10 +58,59 @@ std::unordered_map<uint32_t, ContextEntry>& Contexts() {
   return map;
 }
 uint32_t g_next_id = 1;
-std::unique_ptr<BlobCache> g_blob_cache;
-std::thread g_flush_thread;
-std::atomic<bool> g_flushing{false};
+// Never destroyed at process exit (Terminate frees it): nothing may use it after the static destructors have run.
+std::unique_ptr<BlobCache>& g_blob_cache = *new std::unique_ptr<BlobCache>();
+// The background writer of the shader cache. Never destroyed: process.exit() runs static destructors but no Node
+// cleanup hooks (so no Terminate), and destroying a finished but unjoined thread is std::terminate (the runtime child
+// aborted at exit: SIGABRT, crash reports on macOS). An atexit handler joins it instead, so a write in flight completes.
+//
+// Writes are debounced, not dropped: a blob added within 2 s of the last write is written when those 2 s are up.
+// (Dropping it lost most of a short session's blobs: an agent-time `dev up` links its programs within a second or two
+// and its runtime is then stopped, so the next session compiled them all again.) A join (exit, Terminate) cuts the
+// wait short and writes at once.
+std::thread& FlushThread() {
+  static std::thread* thread = new std::thread();
+  return *thread;
+}
+std::mutex g_flush_mu;
+std::condition_variable g_flush_cv;
+bool g_flushing = false;     // a writer thread is running (under g_flush_mu)
+bool g_flush_again = false;  // a blob arrived while it was writing
+bool g_flush_now = false;    // a join is waiting: write without the debounce
+bool g_flush_closed = false; // shutting down: no new writer (WriteShaderCacheAndTerminate)
 std::chrono::steady_clock::time_point g_last_flush{};
+void JoinFlushThread() {
+  std::thread writer;
+  {
+    std::lock_guard<std::mutex> lock(g_flush_mu);
+    g_flush_now = true;
+    writer = std::move(FlushThread());  // taken under the lock: ANGLE threads may start a writer meanwhile
+  }
+  g_flush_cv.notify_all();
+  if (writer.joinable()) writer.join();
+  std::lock_guard<std::mutex> lock(g_flush_mu);
+  g_flush_now = false;
+}
+
+// eglTerminate completes the links still pending, and each adds its blobs on this thread. No writer may start for
+// them: nothing would wait for it, and it wrote through a cache that was already gone (files with random names in the
+// working directory). So writers stop first, and what the last links added is written here, after eglTerminate.
+void WriteShaderCacheAndTerminate(EGLDisplay display) {
+  StopShaderCacheWriter();  // writes before eglTerminate too, in case the driver does not return from it
+  if (display == EGL_NO_DISPLAY) return;
+  eglTerminate(display);
+  if (g_blob_cache) g_blob_cache->Flush();
+}
+
+// SetBeforeTerminateHook (iwn/gl.h).
+std::atomic<void (*)()> g_before_terminate{nullptr};
+std::atomic<bool> g_host_workers_stopped{false};
+void RunBeforeTerminate() {
+  if (auto hook = g_before_terminate.exchange(nullptr)) {
+    hook();
+    g_host_workers_stopped = true;
+  }
+}
 
 bool HasExt(const char* list, const char* name) {
   if (!list) return false;
@@ -75,6 +127,7 @@ typedef void (*SetBlobCacheFuncsFn)(EGLDisplay, SetBlobFn, GetBlobFn);
 
 void BlobSet(const void* k, EGLsizeiANDROID ks, const void* v, EGLsizeiANDROID vs) {
   BlobCache::EglSet(k, long(ks), v, long(vs));
+  MaybeFlushShaderCacheAsync();  // ANGLE adds a program's blobs when its link completes, on any thread
 }
 EGLsizeiANDROID BlobGet(const void* k, EGLsizeiANDROID ks, void* v, EGLsizeiANDROID vs) {
   return EGLsizeiANDROID(BlobCache::EglGet(k, long(ks), v, long(vs)));
@@ -128,20 +181,46 @@ EglEnvironment& EglEnvironment::Get() {
 
 bool EglEnvironment::Init(const EglInitOptions& options) {
   if (initialized()) return true;
-  const char* clientExts = eglQueryString(EGL_NO_DISPLAY, EGL_EXTENSIONS);
-  if (options.preferSurfacelessPlatform && HasExt(clientExts, "EGL_MESA_platform_surfaceless")) {
-    auto getPlatformDisplay =
-        reinterpret_cast<PFNEGLGETPLATFORMDISPLAYEXTPROC>(eglGetProcAddress("eglGetPlatformDisplayEXT"));
-    if (getPlatformDisplay) display_ = getPlatformDisplay(EGL_PLATFORM_SURFACELESS_MESA, EGL_DEFAULT_DISPLAY, nullptr);
+  if (g_host_workers_stopped) {
+    SetLastInitError("WebGL is unavailable: it was shut down, and the host's worker threads with it (iwn::gl::SetBeforeTerminateHook); start a new process");
+    IWN_GL_LOG_ERROR("%s", LastInitError().c_str());
+    return false;
   }
-  if (display_ == EGL_NO_DISPLAY) display_ = eglGetDisplay(EGL_DEFAULT_DISPLAY);
-  if (display_ == EGL_NO_DISPLAY) return false;
+#if defined(IWN_GL_BUNDLED_ANGLE)
+#if defined(__linux__)
+  // The bundled lavapipe keeps compiled shaders in Mesa's on-disk cache (keyed by the driver's build id, safe to share
+  // between processes): next to the runtime's own blob cache unless the user chose MESA_SHADER_CACHE_DIR.
+  if (!options.shaderCacheDir.empty() && !getenv("MESA_SHADER_CACHE_DIR")) {
+    setenv("MESA_SHADER_CACHE_DIR", (options.shaderCacheDir + "/mesa").c_str(), 1);
+  }
+#endif
+  {
+    std::string error;
+    if (!LoadEgl(&error)) {
+      IWN_GL_LOG_ERROR("%s", error.c_str());
+      SetLastInitError(error);
+      return false;
+    }
+  }
   EGLint major = 0, minor = 0;
-  if (!eglInitialize(display_, &major, &minor)) {
-    IWN_GL_LOG_ERROR("eglInitialize failed: 0x%x", eglGetError());
+  if (!OpenAngleDisplay(&display_, &major, &minor)) {
+    IWN_GL_LOG_ERROR("%s", LastInitError().c_str());
     display_ = EGL_NO_DISPLAY;
     return false;
   }
+#else
+  display_ = eglGetDisplay(EGL_DEFAULT_DISPLAY);
+  if (display_ == EGL_NO_DISPLAY) return false;
+  EGLint major = 0, minor = 0;
+  if (!eglInitialize(display_, &major, &minor)) {
+    char code[16];
+    snprintf(code, sizeof(code), "%x", static_cast<unsigned>(eglGetError()));
+    SetLastInitError(std::string("WebGL is unavailable: eglInitialize failed (EGL error 0x") + code + ")");
+    IWN_GL_LOG_ERROR("%s", LastInitError().c_str());
+    display_ = EGL_NO_DISPLAY;
+    return false;
+  }
+#endif
   const char* exts = eglQueryString(display_, EGL_EXTENSIONS);
   surfaceless_ = HasExt(exts, "EGL_KHR_surfaceless_context");
   robust_available_ = HasExt(exts, "EGL_EXT_create_context_robustness");
@@ -150,14 +229,21 @@ bool EglEnvironment::Init(const EglInitOptions& options) {
   // platform's EGL loader keeps EGL_ANDROID_blob_cache for its own per-app shader cache: it leaves the extension out
   // of the string apps see and eglGetProcAddress("eglSetBlobCacheFuncsANDROID") returns null (measured on Quest 3,
   // Horizon OS / Android 14). That cache (ActivityThread sets it up for every app process) then persists the
-  // driver's compiled shaders across launches. Elsewhere (Mesa hosts) the runtime installs its own.
+  // driver's compiled shaders across launches. On hosts (ANGLE) the runtime installs its own.
   const bool blobExt = HasExt(exts, "EGL_ANDROID_blob_cache");
   auto setFuncs = reinterpret_cast<SetBlobCacheFuncsFn>(eglGetProcAddress("eglSetBlobCacheFuncsANDROID"));
   if (!options.shaderCacheDir.empty() && setFuncs) {
-    g_blob_cache = std::make_unique<BlobCache>(options.shaderCacheDir + "/iwn-gl-blobs.bin", options.shaderCacheKey,
-                                               options.shaderCacheMaxBytes);
+    // The GL backend and the bundle build are part of the key: blobs of one driver (or ANGLE build) are meaningless
+    // to another, so a different bundle (IWN_ANGLE_DIR, an upgrade) starts an empty cache instead of reading them.
+    const std::string key = options.shaderCacheKey + "|gl=" + Angle().backend + "|" + Angle().build;
+    g_blob_cache =
+        std::make_unique<BlobCache>(options.shaderCacheDir + "/iwn-gl-blobs.bin", key, options.shaderCacheMaxBytes);
     g_blob_cache->Load();
     BlobCache::SetGlobal(g_blob_cache.get());
+    {
+      std::lock_guard<std::mutex> lock(g_flush_mu);
+      g_flush_closed = false;  // a new display after Terminate
+    }
     (void)eglGetError();
     setFuncs(display_, BlobSet, BlobGet);
     if (const EGLint err = eglGetError(); err != EGL_SUCCESS) {  // e.g. funcs already set on this display
@@ -201,10 +287,31 @@ bool EglEnvironment::Init(const EglInitOptions& options) {
   }
   IWN_GL_LOG_INFO("EGL %d.%d, surfaceless=%d robust=%d blobcache=%d", major, minor, surfaceless_ ? 1 : 0,
                   robust_available_ ? 1 : 0, g_blob_cache ? 1 : 0);
+#if defined(IWN_GL_BUNDLED_ANGLE)
+  // process.exit() runs the C exit handlers without the host's environment cleanup (which calls Terminate): the
+  // driver's static destructors (lavapipe's LLVM) would then run under shader compiles still in flight on ANGLE's
+  // worker threads and fault. Registered after the driver loaded, this handler runs before those destructors:
+  // eglTerminate (which also destroys the contexts) waits for the GL's work and threads, and the shader cache is
+  // flushed. It touches no function-local statics that may already be destroyed. A no-op after Terminate.
+  {
+    static bool registered = false;
+    if (!registered) {
+      registered = true;
+      std::atexit([] { EglEnvironment::Get().QuiesceForExit(); });
+    }
+  }
+#endif
   return Bind(root_);
 }
 
 EGLContext EglEnvironment::NewContext(EGLContext share, bool robust) {
+#if defined(IWN_GL_BUNDLED_ANGLE)
+  // Hosts: robust buffer access on every context. WebGL requires out-of-range index and vertex fetches to be safe,
+  // and the binding leaves that check to the driver. (Not ANGLE's WebGL-compatibility contexts: with this ANGLE they
+  // drop the ES 3.0 ETC2/EAC formats and ETC1, break the binding's webgl_DrawID multi-draw, and still accept the
+  // invalid shaders the binding lets through; measured on the WebGL conformance subset.)
+  if (robust_available_) robust = true;
+#endif
   std::vector<EGLint> attribs = {EGL_CONTEXT_MAJOR_VERSION, 3, EGL_CONTEXT_MINOR_VERSION, 2};
   if (robust) {
     attribs.insert(attribs.end(), {EGL_CONTEXT_OPENGL_ROBUST_ACCESS_EXT, EGL_TRUE,
@@ -278,16 +385,25 @@ uint32_t EglEnvironment::ResetStatus(uint32_t id) {
   return Api().GetGraphicsResetStatusEXT();
 }
 
+void SetBeforeTerminateHook(void (*hook)()) { g_before_terminate.store(hook); }
+
+void EglEnvironment::QuiesceForExit() {
+  RunBeforeTerminate();  // the host's workers first: no link completes on another thread from here on
+  if (display_ != EGL_NO_DISPLAY) eglMakeCurrent(display_, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+  WriteShaderCacheAndTerminate(display_);
+  display_ = EGL_NO_DISPLAY;
+}
+
 void EglEnvironment::Terminate() {
-  FlushShaderCache();
+  RunBeforeTerminate();
   for (auto& [id, e] : Contexts()) eglDestroyContext(display_, e.ctx);
   Contexts().clear();
   if (display_ != EGL_NO_DISPLAY) {
     eglMakeCurrent(display_, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
     if (pbuffer_ != EGL_NO_SURFACE) eglDestroySurface(display_, pbuffer_);
     if (root_ != EGL_NO_CONTEXT) eglDestroyContext(display_, root_);
-    eglTerminate(display_);
   }
+  WriteShaderCacheAndTerminate(display_);
   BlobCache::SetGlobal(nullptr);
   g_blob_cache.reset();
   display_ = EGL_NO_DISPLAY;
@@ -297,20 +413,42 @@ void EglEnvironment::Terminate() {
 }
 
 bool FlushShaderCache() {
-  if (g_flush_thread.joinable()) g_flush_thread.join();
+  JoinFlushThread();
   return g_blob_cache ? g_blob_cache->Flush() : true;
 }
 
+void StopShaderCacheWriter() {
+  {
+    std::lock_guard<std::mutex> lock(g_flush_mu);
+    g_flush_closed = true;
+  }
+  FlushShaderCache();
+}
+
 void MaybeFlushShaderCacheAsync() {
-  if (!g_blob_cache || !g_blob_cache->dirty()) return;
-  const auto now = std::chrono::steady_clock::now();
-  if (now - g_last_flush < std::chrono::seconds(2)) return;
-  if (g_flushing.load()) return;
-  if (g_flush_thread.joinable()) g_flush_thread.join();
-  g_last_flush = now;
+  BlobCache* cache = g_blob_cache.get();
+  if (!cache || !cache->dirty()) return;
+  std::unique_lock<std::mutex> lock(g_flush_mu);
+  if (g_flush_closed) return;
+  if (g_flushing) {
+    g_flush_again = true;  // the running writer goes round once more
+    return;
+  }
+  if (FlushThread().joinable()) FlushThread().join();  // finished: it cleared g_flushing before returning
+  static const bool joinAtExit = std::atexit(&JoinFlushThread) == 0;
+  (void)joinAtExit;
   g_flushing = true;
-  g_flush_thread = std::thread([] {
-    g_blob_cache->Flush();
+  FlushThread() = std::thread([cache] {
+    std::unique_lock<std::mutex> lock(g_flush_mu);
+    for (;;) {
+      g_flush_cv.wait_until(lock, g_last_flush + std::chrono::seconds(2), [] { return g_flush_now; });
+      g_flush_again = false;
+      lock.unlock();
+      cache->Flush();
+      lock.lock();
+      g_last_flush = std::chrono::steady_clock::now();
+      if (!g_flush_again) break;
+    }
     g_flushing = false;
   });
 }

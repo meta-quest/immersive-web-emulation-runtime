@@ -11,12 +11,34 @@
 #include <cstring>
 #include <limits>
 #include <new>
+#if defined(_WIN32)
+#include <malloc.h>
+#endif
 
 #if defined(__ANDROID__)
 #include <android/hardware_buffer.h>
 #endif
 
 namespace iwn::image {
+
+namespace {
+// 64-byte aligned pixel memory (SIMD rows); Windows pairs _aligned_malloc with _aligned_free.
+void* AlignedAlloc(size_t size) {
+#if defined(_WIN32)
+  return _aligned_malloc(size, 64);
+#else
+  void* mem = nullptr;
+  return posix_memalign(&mem, 64, size) == 0 ? mem : nullptr;
+#endif
+}
+void AlignedFree(void* mem) {
+#if defined(_WIN32)
+  _aligned_free(mem);
+#else
+  std::free(mem);
+#endif
+}
+}  // namespace
 
 ScopedPixels::ScopedPixels(ScopedPixels&& other) noexcept
     : view_(other.view_), ok_(other.ok_), locked_(other.locked_) {
@@ -56,12 +78,12 @@ std::unique_ptr<PixelStore> PixelStore::AllocateHeap(uint32_t width, uint32_t he
   uint64_t total = 0;
   if (__builtin_mul_overflow(row, uint64_t{height}, &total)) return nullptr;
   if (total > std::numeric_limits<size_t>::max() / 2) return nullptr;
-  void* mem = nullptr;
-  if (posix_memalign(&mem, 64, static_cast<size_t>(total)) != 0 || mem == nullptr) return nullptr;
+  void* mem = AlignedAlloc(static_cast<size_t>(total));
+  if (mem == nullptr) return nullptr;
   if (zero) std::memset(mem, 0, static_cast<size_t>(total));
   auto store = std::unique_ptr<PixelStore>(new (std::nothrow) PixelStore());
   if (!store) {
-    std::free(mem);
+    AlignedFree(mem);
     return nullptr;
   }
   store->width_ = width;
@@ -120,7 +142,7 @@ std::unique_ptr<PixelStore> PixelStore::Adopt(uint8_t* data, uint32_t width, uin
 
 PixelStore::~PixelStore() {
   if (release_) release_(heap_);
-  else std::free(heap_);
+  else AlignedFree(heap_);
 #if defined(__ANDROID__)
   if (ahb_) AHardwareBuffer_release(ahb_);
 #endif

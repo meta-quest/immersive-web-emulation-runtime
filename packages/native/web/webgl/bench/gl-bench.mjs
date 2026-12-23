@@ -13,4 +13,4 @@ if (!inst) {
   console.error('host GL addon not built');
   process.exit(2);
 }
-console.log(formatBench(runGlBench(inst), 'host-mesa'));
+console.log(formatBench(runGlBench(inst), 'host-angle'));

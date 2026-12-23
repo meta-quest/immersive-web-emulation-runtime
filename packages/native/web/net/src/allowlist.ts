@@ -111,7 +111,7 @@ export class BlockedOriginLog {
       );
     } else {
       this.warn(
-        `[iwer-native] network: blocked ${origin}: add "${origin}" to native.network.allow in iwsdk.config.json`,
+        `[iwer-native] network: blocked ${origin}: not an origin this app may load from (headset app: add "${origin}" to native.network.allow in iwsdk.config.json)`,
       );
     }
   }

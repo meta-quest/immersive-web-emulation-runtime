@@ -112,6 +112,28 @@ test('localStorage mirrors every mutation; unchanged values are not re-sent; ses
   assert.equal(session.getItem('s'), '1');
 });
 
+test('sessionStorage over a host per-tab store survives a new realm (reload) and mirrors every mutation', () => {
+  const tab = new Map<string, string>();
+  const natives = Object.assign(
+    new FakeStorageNatives(mkdtempSync(join(tmpdir(), 'iwn-ss-'))),
+    {
+      sessionOpen: () => [...tab].flat(),
+      sessionSet: (k: string, v: string) => void tab.set(k, v),
+      sessionRemove: (k: string) => void tab.delete(k),
+      sessionClear: () => tab.clear(),
+    },
+  );
+  const first = freshGlobal(natives).session;
+  first.setItem('gen', '1');
+  first.setItem('gone', 'x');
+  first.removeItem('gone');
+  assert.deepEqual([...tab], [['gen', '1']]);
+  const reloaded = freshGlobal(natives).session;
+  assert.equal(reloaded.getItem('gen'), '1');
+  reloaded.clear();
+  assert.equal(tab.size, 0);
+});
+
 test("runtime entries (__iwnRuntimeStorage) are the runtime's: hidden from the page, kept by clear(), persisted", () => {
   const dir = mkdtempSync(join(tmpdir(), 'iwn-ls-'));
   {

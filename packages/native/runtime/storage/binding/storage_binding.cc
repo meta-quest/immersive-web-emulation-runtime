@@ -36,7 +36,9 @@
 #include <mutex>
 #include <system_error>
 
+#include "../../compat/iwn_posix.h"
 #include "iwn/loop_hooks_registry.h"
+#include "iwn/v8_compat.h"
 #include "iwn/storage/fs_util.h"
 #include "iwn/storage/kv_store.h"
 #include "iwn/storage/module.h"
@@ -134,7 +136,7 @@ std::u16string Utf16(v8::Isolate* iso, v8::Local<v8::Value> v) {
   v8::Local<v8::String> s;
   if (!v->ToString(iso->GetCurrentContext()).ToLocal(&s)) return std::u16string();
   std::u16string out(static_cast<size_t>(s->Length()), u'\0');
-  if (!out.empty()) s->Write(iso, 0, static_cast<uint32_t>(out.size()), reinterpret_cast<uint16_t*>(out.data()));
+  if (!out.empty()) iwn::v8compat::WriteTwoByte(iso, s, 0, static_cast<uint32_t>(out.size()), reinterpret_cast<uint16_t*>(out.data()));
   return out;
 }
 
@@ -473,8 +475,8 @@ std::string DefaultDataDir() {
     if (!pkg.empty() && pkg.find('/') == std::string::npos) return "/data/data/" + pkg + "/files";
   }
 #endif
-  const char* home = getenv("IWN_DATA_DIR");
-  return home ? home : "./iwn-data";
+  const std::string home = iwn_getenv("IWN_DATA_DIR");
+  return home.empty() ? "./iwn-data" : home;
 }
 
 [[maybe_unused]] bool g_shutdown_hook_added = false;

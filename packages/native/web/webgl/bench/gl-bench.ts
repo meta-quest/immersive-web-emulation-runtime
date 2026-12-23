@@ -6,7 +6,7 @@
  */
 
 // gl-bench (spec GL-PERF-1 check): median JS -> driver cost per call for the entry points the showcase's frame
-// profile is made of. Runs in Node over the host addon (Mesa) and on device inside the runtime (device/main.ts).
+// profile is made of. Runs in Node over the host addon (ANGLE) and on device inside the runtime (device/main.ts).
 // "changing" variants defeat the state cache (full path: JS validation + fast-API transition + driver);
 // "cached" variants measure what a redundant call costs (JS only); "native" calls the generated native directly.
 

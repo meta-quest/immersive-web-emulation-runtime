@@ -89,15 +89,19 @@ if(ANDROID)
 endif()
 
 # --- V8 binding ----------------------------------------------------------------------------------------------------
-if(IWN_IMAGE_V8_BINDING AND EXISTS ${IWN_V8_DIR}/include/v8.h)
+# V8 comes from an iwn_v8 target when the parent defines one (runtime/: the imported libv8android.so;
+# packages/native-node: Node's headers plus runtime/v8compat), else from the prebuilt headers under IWN_V8_DIR.
+if(IWN_IMAGE_V8_BINDING AND (TARGET iwn_v8 OR EXISTS ${IWN_V8_DIR}/include/v8.h))
   add_library(iwn_image_v8 STATIC v8/binding.cc)
-  target_include_directories(iwn_image_v8 PUBLIC include ${IWN_V8_DIR}/include)
-  target_compile_definitions(iwn_image_v8 PUBLIC V8_GN_HEADER)
+  target_include_directories(iwn_image_v8 PUBLIC include)
   target_compile_options(iwn_image_v8 PRIVATE -Wall -Wextra -Wno-unused-parameter)
   set_target_properties(iwn_image_v8 PROPERTIES POSITION_INDEPENDENT_CODE ON)
   target_link_libraries(iwn_image_v8 PUBLIC iwn_image_core)
   if(TARGET iwn_v8)
-    target_link_libraries(iwn_image_v8 PUBLIC iwn_v8)  # runtime/ build: the imported libv8android.so
+    target_link_libraries(iwn_image_v8 PUBLIC iwn_v8)
+  else()
+    target_include_directories(iwn_image_v8 PUBLIC ${IWN_V8_DIR}/include ${CMAKE_CURRENT_SOURCE_DIR}/../v8compat/include)
+    target_compile_definitions(iwn_image_v8 PUBLIC V8_GN_HEADER)
   endif()
   if(TARGET iwn_core)
     # Page isolate: completions go through iwn::Runtime::post_task (dropped after a reload), teardown through a

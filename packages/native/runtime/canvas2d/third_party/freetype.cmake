@@ -15,7 +15,7 @@ if(NOT TARGET iwn_freetype)
     ${_ft}/src/base/ftbbox.c
     ${_ft}/src/base/ftbitmap.c
     ${_ft}/src/base/ftmm.c
-    ${_ft}/src/base/ftcolor.c
+    # (ftcolor.c is compiled through ftbase.c, which #includes it: listed too, its symbols were defined twice)
     ${_ft}/src/truetype/truetype.c
     ${_ft}/src/sfnt/sfnt.c
     ${_ft}/src/cff/cff.c

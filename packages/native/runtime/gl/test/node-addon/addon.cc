@@ -6,7 +6,7 @@
  */
 
 // Host test addon: the generated GL natives built against Node's V8, so web/webgl runs on real GLES
-// (Mesa llvmpipe, surfaceless EGL) inside Node. `require('iwn_gl.node').gl` is the natives object.
+// (the bundled ANGLE) inside Node. `require('iwn_gl.node').gl` is the natives object.
 #include <node.h>
 
 #include "../../include/iwn/gl.h"

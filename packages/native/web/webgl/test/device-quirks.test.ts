@@ -5,9 +5,9 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-// Regression tests for GL-CTS-1 failures seen only on the Quest's Adreno driver (device run, revision 2). Mesa
-// does not show the driver behaviour, so these check what the binding sends to the driver (spied natives) and
-// what it answers itself. Real driver (host addon over Mesa); skipped when the addon is not built.
+// Regression tests for GL-CTS-1 failures seen only on the Quest's Adreno driver (device run, revision 2). The host's
+// ANGLE does not show the driver behaviour, so these check what the binding sends to the driver (spied natives) and
+// what it answers itself. Real driver (host addon over its bundled ANGLE); skipped when the addon is not built.
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -161,7 +161,7 @@ test(
       assert.deepEqual([...gl.getParameter(gl.BLEND_COLOR)], [1, 0, 0, 0]);
     });
     assert.equal(reads.length, 2);
-    // Mesa stores it unclamped: a fresh context keeps WebGL 2's unclamped value
+    // The host driver stores it unclamped: a fresh context keeps WebGL 2's unclamped value
     const gl2 = ctx();
     gl2.blendColor(10, 1, 1, 1);
     assert.equal(gl2.getParameter(gl2.BLEND_COLOR)[0], 10);

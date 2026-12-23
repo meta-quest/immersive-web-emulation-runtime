@@ -10,7 +10,7 @@
 // drain function, and a task that has not run within kRepostAfterNs is posted again.
 #pragma once
 
-#include <semaphore.h>
+#include "../../compat/iwn_posix.h"
 
 #include <atomic>
 #include <cstdint>

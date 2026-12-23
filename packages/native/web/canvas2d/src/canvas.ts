@@ -737,10 +737,28 @@ export function installCanvasElementSupport(proto: object): void {
     typeof previous === 'function'
       ? (previous as (type: string, attrs?: unknown) => object | null)
       : null;
+  // HTML: a canvas's size comes from its width/height content attributes (300x150 when absent or invalid), so a
+  // <canvas width="64" height="32"> from the document starts at 64x32.
+  const dimension = (
+    el: object,
+    name: 'width' | 'height',
+    fallback: number,
+  ) => {
+    const getAttr = (el as { getAttribute?: (k: string) => string | null })
+      .getAttribute;
+    const raw = typeof getAttr === 'function' ? getAttr.call(el, name) : null;
+    const n = raw == null ? NaN : parseInt(raw, 10);
+    return Number.isFinite(n) && n >= 0 ? n : fallback;
+  };
   const get = (el: object): CanvasHost => {
     let h = hosts.get(el);
     if (!h) {
-      h = new CanvasHost(el, 'element');
+      h = new CanvasHost(
+        el,
+        'element',
+        dimension(el, 'width', 300),
+        dimension(el, 'height', 150),
+      );
       h.fallbackGetContext = fallback;
       hosts.set(el, h);
     }

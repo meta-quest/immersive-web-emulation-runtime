@@ -9,6 +9,7 @@
 
 #include <cstdio>
 #include <cstring>
+#include "../../compat/iwn_posix.h"
 
 namespace iwn::gl {
 
@@ -38,7 +39,7 @@ void BlobCache::Load() {
   map_.clear();
   bytes_ = 0;
   dirty_ = false;
-  FILE* f = fopen(path_.c_str(), "rb");
+  FILE* f = iwn_fopen(path_.c_str(), "rb");
   if (!f) return;
   char magic[8];
   uint32_t keyLen = 0;
@@ -76,8 +77,9 @@ bool BlobCache::Flush() {
     for (const Entry& e : lru_) snapshot.emplace_back(e.key, e.value);
     dirty_ = false;
   }
-  const std::string tmp = path_ + ".tmp";
-  FILE* f = fopen(tmp.c_str(), "wb");
+  // Per process: concurrent sessions may share the cache directory; each replaces the file atomically.
+  const std::string tmp = path_ + "." + std::to_string(getpid()) + ".tmp";
+  FILE* f = iwn_fopen(tmp.c_str(), "wb");
   bool ok = f != nullptr;
   if (ok) {
     ok = fwrite(kMagic, 1, 8, f) == 8 && WriteU32(f, uint32_t(invalidation_key_.size())) &&
@@ -89,8 +91,8 @@ bool BlobCache::Flush() {
     }
     ok = (fclose(f) == 0) && ok;
   }
-  if (!ok || rename(tmp.c_str(), path_.c_str()) != 0) {
-    remove(tmp.c_str());
+  if (!ok || iwn_replace_file(tmp.c_str(), path_.c_str()) != 0) {
+    iwn_unlink(tmp.c_str());
     std::lock_guard<std::mutex> lock(mu_);
     dirty_ = true;
     return false;

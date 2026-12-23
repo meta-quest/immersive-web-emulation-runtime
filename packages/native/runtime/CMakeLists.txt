@@ -69,7 +69,8 @@ if(IWN_ANDROID)
   add_library(iwn_v8 SHARED IMPORTED GLOBAL)
   set_target_properties(iwn_v8 PROPERTIES
     IMPORTED_LOCATION "${IWN_V8_DIR}/lib/arm64-v8a/libv8android.so"
-    INTERFACE_INCLUDE_DIRECTORIES "${IWN_V8_DIR}/include"
+    # v8compat: iwn/v8_compat.h, the one place V8 API differences between this V8 and Node's are absorbed.
+    INTERFACE_INCLUDE_DIRECTORIES "${IWN_V8_DIR}/include;${CMAKE_CURRENT_SOURCE_DIR}/v8compat/include"
     # v8-gn.h carries the build's defines (pointer compression on, sandbox off): must match libv8android.so.
     INTERFACE_COMPILE_DEFINITIONS "V8_GN_HEADER")
   add_library(iwn::v8 ALIAS iwn_v8)

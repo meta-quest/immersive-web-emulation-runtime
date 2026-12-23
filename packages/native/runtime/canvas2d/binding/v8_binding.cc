@@ -20,9 +20,9 @@
 #include <unordered_set>
 #include <vector>
 
-#include <v8-external-memory-accounter.h>
 
 #include "api.h"
+#include "iwn/v8_compat.h"
 #include "canvas2d_v8.h"
 
 #if defined(IWN_C2D_WITH_IMAGE)
@@ -38,14 +38,14 @@ using namespace iwn::canvas2d::api;
 
 namespace {
 
-constexpr v8::EmbedderDataTypeTag kTag = v8::kEmbedderDataTypeTagDefault;
+constexpr iwn::v8compat::EmbedderDataTypeTag kTag = iwn::v8compat::kEmbedderDataTypeTagDefault;
 int g_marker;  // address identifies our wrappers in internal field 0
 
 struct Wrapper {
   v8::Global<v8::Object> ref;
   Handle* handle;
   int64_t reported;
-  v8::ExternalMemoryAccounter accounter;
+  iwn::v8compat::ExternalMemoryAccounter accounter;
   v8::Isolate* isolate;
 };
 
@@ -83,8 +83,8 @@ v8::Local<v8::Value> Wrap(v8::Isolate* isolate, v8::Local<v8::Context> ctx, v8::
     return v8::Null(isolate);
   }
   auto* w = new Wrapper{v8::Global<v8::Object>(isolate, obj), h, static_cast<int64_t>(h->ExternalBytes()), {}, isolate};
-  obj->SetAlignedPointerInInternalField(0, &g_marker, kTag);
-  obj->SetAlignedPointerInInternalField(1, w, kTag);
+  iwn::v8compat::SetAlignedPointerInInternalField(obj, 0, &g_marker, kTag);
+  iwn::v8compat::SetAlignedPointerInInternalField(obj, 1, w, kTag);
   w->ref.SetWeak(w, WeakCallback, v8::WeakCallbackType::kParameter);
   if (w->reported) w->accounter.Increase(isolate, static_cast<size_t>(w->reported));
   {
@@ -98,8 +98,8 @@ Wrapper* Unwrap(v8::Local<v8::Value> v) {
   if (!v->IsObject()) return nullptr;
   v8::Local<v8::Object> o = v.As<v8::Object>();
   if (o->InternalFieldCount() != 2) return nullptr;
-  if (o->GetAlignedPointerFromInternalField(0, kTag) != &g_marker) return nullptr;
-  return static_cast<Wrapper*>(o->GetAlignedPointerFromInternalField(1, kTag));
+  if (iwn::v8compat::GetAlignedPointerFromInternalField(o, 0, kTag) != &g_marker) return nullptr;
+  return static_cast<Wrapper*>(iwn::v8compat::GetAlignedPointerFromInternalField(o, 1, kTag));
 }
 
 // Re-report external memory after a size change (surface resize).
@@ -183,7 +183,7 @@ struct Args {
     if (!info[i]->IsString()) return {};
     v8::Local<v8::String> s = info[i].As<v8::String>();
     std::u16string out(s->Length(), u'\0');
-    s->Write(isolate, 0, s->Length(), reinterpret_cast<uint16_t*>(out.data()));
+    iwn::v8compat::WriteTwoByte(isolate, s, 0, s->Length(), reinterpret_cast<uint16_t*>(out.data()));
     return out;
   }
   std::string Str8(int i) const {
