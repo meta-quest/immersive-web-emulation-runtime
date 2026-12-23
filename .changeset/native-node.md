@@ -18,5 +18,4 @@ For other hosts: `sessionStorage` survives a reload when the host provides a per
 media features (`GlueConfig.media`), and the WebGL prelude's host object (`globalThis.__iwnWebGL`) gains `fenceFrame()`,
 `framesDone(maxInFlight)`, `waitForFrames(maxInFlight, timeoutMs)` and `framesInFlight()`: frame pacing without a swap
 chain (a fence per frame, at most N frames in flight). The APK uses none of these. They serve the new
-`@iwer/native-node` addon (the runtime modules as one Node addon for headless hosts such as the IWSDK Node runtime),
-which is private for now: it is packed locally (`scripts/build-tgz.sh --with-native-node`) and not published.
+`@iwer/native-node` addon.

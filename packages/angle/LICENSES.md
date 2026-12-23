@@ -46,12 +46,12 @@ Code embedded under another notice than its component's license (each file's own
 
 | component                                    | notice                                    | files                                                                                                                                                                |
 | -------------------------------------------- | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Vulkan-Loader                                | MIT                                       | cJSON.c, cJSON.h, loader_json.c, loader_json.h                                                                                                                       |
 | ANGLE                                        | Apache-2.0 WITH LLVM-exception            | \_\_assertion_handler                                                                                                                                                |
 | ANGLE                                        | GPL-3.0-or-later WITH Bison-exception-2.2 | glslang_tab_autogen.cpp, glslang_tab_autogen.h, preprocessor_tab_autogen.cpp                                                                                         |
 | Abseil                                       | public-domain                             | tzfile.h                                                                                                                                                             |
 | LLVM libc++                                  | Unicode-DFS-2015                          | escaped_output_table.h, extended_grapheme_cluster_table.h, indic_conjunct_break_table.h, width_estimation_table.h                                                    |
 | SPIR-V Headers (headers)                     | MIT                                       | ArmExperimentalMLOperations.h, GLSL.std.450.h, NonSemanticClspvReflection.h, NonSemanticDebugPrintf.h, NonSemanticGraphDebugInfo.h, NonSemanticShaderDebugInfo.h ... |
-| Vulkan Loader Components                     | MIT                                       | cJSON.c, cJSON.h, loader_json.c, loader_json.h                                                                                                                       |
 | LLVM                                         | public-domain                             | blake3.c, blake3.h                                                                                                                                                   |
 | LLVM                                         | Unicode-DFS-2015                          | ConvertUTF.cpp, ConvertUTF.h, UnicodeNameToCodepointGenerated.cpp                                                                                                    |
 | LLVM                                         | BSD-2-Clause                              | MD5.cpp, MD5.h, xxhash.cpp, xxhash.h                                                                                                                                 |
@@ -64,7 +64,7 @@ Code embedded under another notice than its component's license (each file's own
 | Mesa (lavapipe, gallium llvmpipe, NIR, util) | SoftFloat (BSD-3-Clause)                  | double.c, double.h, half_float.c, half_float.h, nir_lower_double_ops.c, nir_lower_floats.c ...                                                                       |
 | Mesa (lavapipe, gallium llvmpipe, NIR, util) | BSD-2-Clause                              | xxhash.h                                                                                                                                                             |
 
-Notices found in the compiled files and project headers: Apache-2.0 WITH LLVM-exception 5668, (none found) 1421, MIT 1241, Apache-2.0 633, Apache-2.0 OR MIT 55, BSD-3-Clause 10, BSD-2-Clause 8, GPL-3.0-or-later WITH Bison-exception-2.2 3, public-domain 3, BSL-1.0 1, GPL-2.0 WITH Linux-syscall-note 1, ISC 1, Zlib 1.
+Notices found in the compiled files and project headers: Apache-2.0 WITH LLVM-exception 5667, (none found) 1420, MIT 1241, Apache-2.0 534, Apache-2.0 OR MIT 55, BSD-3-Clause 10, BSD-2-Clause 8, GPL-3.0-or-later WITH Bison-exception-2.2 3, public-domain 3, BSL-1.0 1, GPL-2.0 WITH Linux-syscall-note 1, ISC 1, Zlib 1.
 
 ## @iwer/angle-win32-x64 (0.1.0)
 
@@ -78,8 +78,8 @@ Notices found in the compiled files and project headers: Apache-2.0 WITH LLVM-ex
 | Zstandard                                                                                                         | 1.6.0                                                        | BSD-3-Clause                                          | https://github.com/facebook/zstd                                               | 26             |
 | LLVM libc (headers)                                                                                               | 2ec50d6df2bbdec8f2834878804e799f96a571f6                     | Apache-2.0 WITH LLVM-exception                        | https://libc.llvm.org/                                                         | 0              |
 | Vulkan API headers (headers)                                                                                      | 1.4.369                                                      | Apache-2.0                                            | https://github.com/KhronosGroup/Vulkan-Headers                                 | 0              |
-| Microsoft Visual C++ runtime: dynamic (/MD), not redistributed; only the import libraries' startup code is linked | MSVC 14.44.35207 (interim local build)                       | LicenseRef-Microsoft-Visual-Studio-Distributable-Code | https://visualstudio.microsoft.com/license-terms/                              | 0              |
-| LLVM compiler-rt builtins (static, clang_rt.builtins)                                                             | fuchsia/third_party/clang/windows-amd64 git_revision:03a0... | Apache-2.0 WITH LLVM-exception                        | https://github.com/llvm/llvm-project/tree/main/compiler-rt                     | 0              |
+| Microsoft Visual C++ runtime: dynamic (/MD), not redistributed; only the import libraries' startup code is linked | MSVC 14.44.35207                                             | LicenseRef-Microsoft-Visual-Studio-Distributable-Code | https://visualstudio.microsoft.com/license-terms/                              | 0              |
+| LLVM compiler-rt builtins (static, clang_rt.builtins)                                                             | clang version 24.0.0git (https://chromium.googlesource.co... | Apache-2.0 WITH LLVM-exception                        | https://github.com/llvm/llvm-project/tree/main/compiler-rt                     | 0              |
 
 License texts: `bundle/licenses/` (one per component).
 
@@ -92,7 +92,7 @@ Code embedded under another notice than its component's license (each file's own
 | Abseil      | public-domain                             | tzfile.h                                                                                                          |
 | LLVM libc++ | Unicode-DFS-2015                          | escaped_output_table.h, extended_grapheme_cluster_table.h, indic_conjunct_break_table.h, width_estimation_table.h |
 
-Notices found in the compiled files and project headers: (none found) 1269, Apache-2.0 WITH LLVM-exception 1240, Apache-2.0 301, Apache-2.0 OR MIT 16, MIT 8, GPL-3.0-or-later WITH Bison-exception-2.2 3, BSD-2-Clause 2, Zlib 1, public-domain 1.
+Notices found in the compiled files and project headers: (none found) 1269, Apache-2.0 WITH LLVM-exception 1173, Apache-2.0 301, Apache-2.0 OR MIT 16, MIT 8, GPL-3.0-or-later WITH Bison-exception-2.2 3, BSD-2-Clause 2, Zlib 1, public-domain 1.
 
 ## @iwer/angle-darwin-arm64 (0.1.0)
 

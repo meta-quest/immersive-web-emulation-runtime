@@ -26,7 +26,7 @@
     "changeset": "changeset",
     "changeset:status": "changeset status && node scripts/lockstep.mjs",
     "version": "changeset version && node scripts/lockstep.mjs --write && pnpm install --lockfile-only",
-    "release": "pnpm build:all && node scripts/lockstep.mjs && pnpm --filter @iwer/native run release:ready && pnpm --filter @iwer/native-metavr run release:ready && changeset publish"
+    "release": "pnpm build:all && node scripts/lockstep.mjs && pnpm --filter @iwer/native run release:ready && pnpm --filter @iwer/native-metavr run release:ready && pnpm --filter @iwer/native-node run release:ready && changeset publish"
   },
   "lint-staged": {
     "*.{ts,tsx,js,jsx}": [

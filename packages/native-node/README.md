@@ -24,7 +24,12 @@ against, its own, and otherwise reports `@iwer/native-node <v> needs @iwer/nativ
 
 ## Install
 
-Not on npm yet. Pack it from this repository and install the tarballs into the app:
+```bash
+npm install --save-dev @iwer/native-node
+```
+
+npm adds the exact `@iwer/native` this version was built with, and this platform's ANGLE bundle as an optional dependency
+(`@iwer/angle-<platform>`). To pack it from this repository instead:
 
 ```bash
 packages/angle/build.sh linux-x64            # or: node packages/angle/fetch-bundle.mjs (a published bundle)
@@ -235,7 +240,7 @@ internal fields, `String::Write*` signatures, `ExternalMemoryAccounter`, `v8-fas
 place, `../native/runtime/v8compat/` (`iwn/v8_compat.h`), which accepts exactly the V8 lines it was verified
 against and rejects any other at compile time.
 
-### Continuous integration and releases
+### Continuous integration
 
 `.github/workflows/test.yml` (job `native-node`) builds the addon on ubuntu-latest and windows-2022 (clang-cl, static
 runtime) from the upstream sources (`scripts/fetch-third-party.sh`, the same pinned versions) on each platform's
@@ -245,13 +250,25 @@ below; on Windows on WARP, `IWN_GL_SOFTWARE=1`, as the runner has no GPU), packs
 tarballs (and the bundle package's), `prebuilds/` and the CTS report as build artifacts. The matrix has one entry per supported Node major (24
 today).
 
-The package is `"private": true` and is not in the changeset fixed group, so `pnpm release` (`changeset publish`)
-skips it and `npm publish` / `pnpm publish` refuse it: nothing can publish an addon built on one machine for one ABI.
-It is distributed as a tarball (Install, above), from a local `build-tgz.sh` or from the CI job's artifact. Publishing
-it to npm needs a release job first, one that builds every supported `<platform>-<arch>/node-<abi>` prebuild from
-the pinned sources in CI, collects them into one package, checks them (`node scripts/check-prebuilds.mjs`) and is the
-only path that publishes; only then should `private` be dropped and the package rejoin the fixed group with
-`@iwer/native`. linux-arm64 would be the next matrix row (it needs an arm64 runner).
+### Releases
+
+The package is released in lockstep with `@iwer/native` and the three `@iwer/angle-*` packages. The binaries of a release come
+from one run of the "ANGLE bundles" workflow (`.github/workflows/angle-bundles.yml`), never from a developer's machine:
+
+1. Land the version bump: the addon contains the version number, so the run has to be on that commit or on one with the same
+   native sources and version.
+2. Dispatch "ANGLE bundles" on `main`. Each platform's `native-node` job builds and tests the addon on that run's bundle and
+   then writes `release-record.json` (version, a hash of the sources, SHA-256 of the addon and the bundle) into its artifact.
+   The job summaries print the SHA-256 lines.
+3. Download the six artifacts, unpack each into a folder of its name, and save the SHA-256 lines from the run's page in a file.
+4. `node packages/native-node/scripts/release-files.mjs stage <folder> --sums <file>` checks that the files are the ones the
+   run's page lists, all from one run, and built from this checkout's sources and version, then puts them into
+   `packages/native-node/prebuilds` and `packages/angle-<platform>/bundle`.
+5. `pnpm release` publishes. Without staged binaries it stops before publishing anything, and `prepublishOnly` checks again for
+   each package. Both refuse a file in those folders that was changed, added or removed after `stage`, also the addon of another
+   platform. When packing tarballs instead, run `pnpm --filter @iwer/native-node run release:ready` first.
+
+linux-arm64 would be the next matrix row (it needs an arm64 runner).
 
 Consumers: `@iwsdk/runtime-node` finds this package in the app's own dependencies (or `IWSDK_NATIVE_NODE_PATH` for a
 local build). It is `os`/`cpu` restricted to the supported platforms, so where it cannot run the IWSDK runtime selection falls back

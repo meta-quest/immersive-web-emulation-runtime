@@ -25,8 +25,7 @@ own, and passes the installed package's `bundle/` to the addon. `IWN_ANGLE_DIR` 
   `dynamic_crt` config (the one component builds use); a component build would also turn libc++, Abseil and zlib into
   DLLs of their own. The build fails if any ninja file still compiles with `/MT`. `check-bundle.mjs` (prepack) refuses
   a win32 bundle with any DLL besides ANGLE's two, and an inventory with a GPL or LGPL component, or, for win32, any
-  GPL or LGPL license or notice other than the Bison parser exception of ANGLE's three generated parsers. The
-  current win32 bundle is an interim verification build of the pinned sources (see "Interim Windows build").
+  GPL or LGPL license or notice other than the Bison parser exception of ANGLE's three generated parsers.
 - `BUNDLE.files`: `<bytes> <sha256> <name>` per runtime file. `@iwer/native-node`'s support check (run before the
   Node runtime starts) verifies sizes and SHA-256s, once per process and file version: about 90 ms for the Linux
   bundle, 8 ms on Windows, 6 ms on macOS. The addon checks the sizes again before it maps the libraries (a
@@ -79,12 +78,11 @@ was built this way; its dylibs are bit-identical to the earlier hand-run build's
 the split build compile with `-MD`, not Chromium's `-MMD`, so the dependency log also lists system headers (libc++
 comes in with `-isystem`). That makes the inventory's header scan the same on every platform.
 
-### Interim Windows build
+### Windows without Visual Studio
 
-The release build of win32-x64 is build.sh on the CI's Windows runner (Visual Studio installed). Until that has run,
-the win32 bundle comes from an **interim verification build** on a Windows host without Visual Studio, Git Bash
-or access to Chromium's storage. **It is an interim local build with MSVC 14.44 and the Windows SDK 10.0.26100; the
-release build comes from the GitHub workflow.**
+Released win32-x64 bundles are built by build.sh on the workflow's Windows runner, with its Visual Studio. For local
+checks on a Windows host without Visual Studio, Git Bash or access to Chromium's storage there is a second way. **Its result
+is never published** (`packages/native-node/scripts/release-files.mjs` takes a release's bundles only from the workflow).
 The sources are the same pins; the steps are build.sh's, run by hand-portable scripts in `win/`:
 
 1. On Linux: the pinned checkout (build.sh's `sync_angle`; `target_os=["win"]` only adds `buildtools/win` and
@@ -100,10 +98,10 @@ win32-x64 > args.gn`: build.sh's own gn args (clang-cl with ANGLE's libc++, as C
 4. On the Windows host: `win/build-interim.ps1 -Checkout ... -Toolchain ... -Clang ... -ArgsFile args.gn -Package
 packages/angle -Out bundle` writes `build/win_toolchain.json`, stands in `win/rc_shim.c` (over llvm-rc) for the
    hermetic `rc.exe` the build downloads from storage.googleapis.com, runs gn and ninja, and lays the bundle out with
-   `inventory.py` as build.sh does. BUNDLE.txt records the toolchain and says the bundle is interim.
+   `inventory.py` as build.sh does. BUNDLE.txt records the toolchain.
 
 The win32 native-node prebuild is built by native-node's own CMake (`scripts/build.mjs`, clang-cl, dynamic runtime `/MD`),
-as the CI's windows-2022 job builds it; the current one was built on the same host, with the same toolchain.
+as the CI's windows-2022 job builds it.
 
 CI (`.github/workflows/angle-bundles.yml`) builds the three bundles and publishes them as GitHub release assets;
 `release.json` pins each by URL and SHA-256, and `node packages/angle/fetch-bundle.mjs [platform]` installs a
@@ -118,8 +116,10 @@ three bundles, builds and tests the native-node addon against them on each platf
 tarballs into an empty folder, and the WebGL conformance subset; artifacts `native-node-<platform>`), and publishes the release `angle-bundle-v<BUNDLE_VERSION>` with each bundle that built (one platform's
 failure does not hold back the others; a re-run adds the missing one to the same release and keeps the published ones as they are), and its job summary
 prints the `release.json` entries; (3) commit those URLs and SHA-256s to `release.json`, after which the native-node job runs
-on the published linux-x64 bundle and fails if it cannot. Publishing the `@iwer/angle-*` packages to npm (now
-`private`) is the follow-up: a job that packs each platform's package from its released bundle.
+on the published linux-x64 bundle and fails if it cannot.
+
+The npm packages `@iwer/angle-*` are released with `@iwer/native-node`, from the artifacts of one run of the workflow: see
+"Releases" in [its README](../native-node/README.md). That does not need the GitHub release above.
 
 Dry run on a fork, before the first release:
 
@@ -142,18 +142,8 @@ linux-x64 <dir>` and its THIRD_PARTY.json (ANGLE, Abseil, libc++, zlib, Zstandar
 4. darwin-arm64: the Metal toolchain step may warn (shaders then compile at run time); check-bundle as above.
 5. Dispatch again with `release: true`, copy the job summary's entries into `release.json` on the fork, and let the
    native-node job (Linux and Windows) run on the published bundles: `pnpm test` and `pnpm test:cts` must pass.
-6. Replace the interim win32 bundle and prebuild with the workflow's (the package description and BUNDLE.txt say
-   interim until then).
 
-Lockfiles: until the `@iwer/angle-*` packages are on a registry, npm records the other platforms' optional entries
-without a version, `resolved` or `integrity`, so a lockfile written on one OS installs no ANGLE package on another
-(the Node runtime then says `@iwer/angle-<platform> is not installed`). Until then, install the platform's tarball on
-each OS (or regenerate the lockfile there); after publishing, a lockfile lists all three and `npm ci` picks the host's.
-
-## Licenses
-
-`inventory.py` (run by the build) attributes every source file compiled into a shipped library to a component and
-scans it and every header it includes for its license notice. It writes `THIRD_PARTY.json`: per component the name,
-version, SPDX license and source URL, the number of compiled files, the license text in `licenses/`, and every file
-whose notice is not MIT, BSD, Apache-2.0, Zlib, ISC or BSL-1.0, for a human to check. The build fails when a
-compiled file belongs to no known component, or carries a GPL, LGPL or SGI Free Software License B notice.
+Lockfiles: with packed tarballs instead of the registry, npm records the other platforms' optional entries without a
+version, `resolved` or `integrity`, so a lockfile written on one OS installs no ANGLE package on another (the Node runtime
+then says `@iwer/angle-<platform> is not installed`). Install the platform's tarball on each OS, or regenerate the lockfile
+there. From the registry, a lockfile lists all three and `npm ci` picks the host's.

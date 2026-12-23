@@ -1,7 +1,7 @@
 # Builds the win32-x64 ANGLE bundle on a Windows host that has no Visual Studio, Git Bash or network access to Chromium's
 # storage: the documented equivalent of `packages/angle/build.sh win32-x64` for an INTERIM verification build. The
 # release build is the "ANGLE bundles" workflow on a GitHub Windows runner (build.sh win32-x64); rebuild there before
-# publishing. See packages/angle/README.md, "Interim Windows build".
+# publishing. See packages/angle/README.md, "Windows without Visual Studio".
 #
 #   powershell -File build-interim.ps1 -Checkout F:\b\angle -Toolchain F:\b\wtc -Clang F:\b\clang -ArgsFile args.gn `
 #       -Package F:\b\pkg\angle -Out F:\b\bundle

@@ -1,7 +1,6 @@
 {
   "name": "@iwer/native-node",
   "version": "2.10.0",
-  "private": true,
   "description": "EXPERIMENTAL. The @iwer/native runtime modules (WebGL 2 through a bundled ANGLE, image decode, Canvas 2D, Web Audio, storage) as a Node addon, plus the @iwer/native preludes, for headless hosts such as the IWSDK Node runtime. Linux x64, Windows x64 and macOS arm64, Node 24.",
   "type": "module",
   "main": "lib/src/index.js",
@@ -27,6 +26,8 @@
     "build:addon": "node scripts/build.mjs",
     "check:prebuilds": "node scripts/check-prebuilds.mjs",
     "prepack": "node scripts/check-prebuilds.mjs --require-current",
+    "release:ready": "node scripts/release-files.mjs check",
+    "prepublishOnly": "pnpm run build:ts && pnpm run release:ready",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "node --test --test-concurrency=1 --test-reporter=spec \"test/**/*.test.ts\"",
     "test:cts": "node scripts/cts.mjs"
@@ -68,5 +69,8 @@
     "type": "git",
     "url": "git+https://github.com/meta-quest/immersive-web-emulation-runtime.git",
     "directory": "packages/native-node"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

@@ -9,7 +9,11 @@
       "@iwer/sem",
       "@iwer/extension-bridge",
       "@iwer/native",
-      "@iwer/native-metavr"
+      "@iwer/native-metavr",
+      "@iwer/native-node",
+      "@iwer/angle-linux-x64",
+      "@iwer/angle-win32-x64",
+      "@iwer/angle-darwin-arm64"
     ]
   ],
   "linked": [],

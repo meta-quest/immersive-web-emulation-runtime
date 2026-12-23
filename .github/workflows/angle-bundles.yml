@@ -179,12 +179,19 @@ jobs:
       - name: Checksums
         if: ${{ !cancelled() }}
         run: node -e "const c=require('node:crypto'),f=require('node:fs');for(const p of f.globSync('{pack/*.tgz,packages/native-node/prebuilds/*/*/*.node}'))console.log(c.createHash('sha256').update(f.readFileSync(p)).digest('hex'),f.statSync(p).size,p)" | tee checksums.txt
+      # Only after everything above passed: a release takes its binaries from artifacts with this record
+      # (packages/native-node/scripts/release-files.mjs), compared with the SHA-256 lines in the job summary.
+      - name: Release record
+        run: |
+          node packages/native-node/scripts/release-files.mjs record ${{ matrix.platform }} angle-artifact/*.tar.gz release-record.json | tee sums.txt
+          { echo '```'; cat sums.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v4
         with:
           name: native-node-${{ matrix.platform }}
           path: |
             pack/*.tgz
+            release-record.json
             packages/native-node/prebuilds/
             install-report.json
             cts-report.json

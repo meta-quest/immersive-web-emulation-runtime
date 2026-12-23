@@ -1,8 +1,7 @@
 {
   "name": "@iwer/angle-win32-x64",
   "version": "2.10.0",
-  "private": true,
-  "description": "The ANGLE bundle @iwer/native-node renders WebGL with on win32-x64: ANGLE (D3D11 backend; WARP without a GPU). Built from the pinned public sources with packages/angle/build.sh's settings; the current bundle is an INTERIM build (see BUNDLE.txt) that the \"ANGLE bundles\" CI workflow rebuilds before publishing. THIRD_PARTY.json lists every shipped component and its license.",
+  "description": "The ANGLE bundle @iwer/native-node renders WebGL with on win32-x64: ANGLE (D3D11 backend; WARP without a GPU). Built from public upstream sources by packages/angle/build.sh; BUNDLE.txt records the pinned commits, THIRD_PARTY.json every shipped component and its license.",
   "os": [
     "win32"
   ],
@@ -16,8 +15,17 @@
   ],
   "scripts": {
     "build": "../angle/build.sh win32-x64 bundle",
-    "prepack": "node ../angle/check-bundle.mjs win32-x64 bundle"
+    "prepack": "node ../angle/check-bundle.mjs win32-x64 bundle",
+    "prepublishOnly": "node ../native-node/scripts/release-files.mjs check win32-x64"
   },
   "license": "SEE LICENSE IN LICENSE.md",
-  "author": "Felix Zhang <fe1ix@meta.com>"
+  "author": "Felix Zhang <fe1ix@meta.com>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/meta-quest/immersive-web-emulation-runtime.git",
+    "directory": "packages/angle-win32-x64"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
 }

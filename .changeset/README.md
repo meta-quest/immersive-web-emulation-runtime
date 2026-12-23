@@ -11,8 +11,13 @@ The publishable packages in this monorepo are released **lockstep** via the `fix
 - `iwer`
 - `@iwer/devui`
 - `@iwer/sem`
+- `@iwer/extension-bridge`
+- `@iwer/native`
+- `@iwer/native-metavr`
+- `@iwer/native-node`
+- `@iwer/angle-linux-x64`, `@iwer/angle-win32-x64` and `@iwer/angle-darwin-arm64`
 
-A changeset that bumps any one of them bumps all three to the same version. Use the highest semver level that any change in the changeset warrants (for example, a `minor` bump in `iwer` plus a `patch` in `@iwer/sem` results in a `minor` for the whole group).
+A changeset that bumps any one of them bumps all of them to the same version. Use the highest semver level that any change in the changeset warrants (for example, a `minor` bump in `iwer` plus a `patch` in `@iwer/sem` results in a `minor` for the whole group).
 
 Compatible changes to `iwer` do not bump packages that merely peer-depend on
 it. The `onlyUpdatePeerDependentsWhenOutOfRange` Changesets option preserves

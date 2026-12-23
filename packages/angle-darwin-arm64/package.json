@@ -1,7 +1,6 @@
 {
   "name": "@iwer/angle-darwin-arm64",
   "version": "2.10.0",
-  "private": true,
   "description": "The ANGLE bundle @iwer/native-node renders WebGL with on darwin-arm64: ANGLE (Metal backend). Built from public upstream sources by packages/angle/build.sh; BUNDLE.txt records the pinned commits, THIRD_PARTY.json every shipped component and its license.",
   "os": [
     "darwin"
@@ -16,8 +15,17 @@
   ],
   "scripts": {
     "build": "../angle/build.sh darwin-arm64 bundle",
-    "prepack": "node ../angle/check-bundle.mjs darwin-arm64 bundle"
+    "prepack": "node ../angle/check-bundle.mjs darwin-arm64 bundle",
+    "prepublishOnly": "node ../native-node/scripts/release-files.mjs check darwin-arm64"
   },
   "license": "SEE LICENSE IN LICENSE.md",
-  "author": "Felix Zhang <fe1ix@meta.com>"
+  "author": "Felix Zhang <fe1ix@meta.com>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/meta-quest/immersive-web-emulation-runtime.git",
+    "directory": "packages/angle-darwin-arm64"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
 }

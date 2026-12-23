@@ -166,6 +166,40 @@ describe('package shape', () => {
       ['README.md', 'lib/a.js', 'lib/sub/b.d.ts'],
     );
   });
+
+  test('whitelist expansion honours patterns: the preludes are in the staged package', () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'iwn-wl-'));
+    for (const f of [
+      'web/dom/dist/dom.min.js',
+      'web/dom/dist/dom.js',
+      'web/dom/src/dom.min.js',
+      'web/xr/dist/xr.min.js',
+      'web/top.min.js',
+    ])
+      (mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }),
+        writeFileSync(path.join(dir, f), 'x'));
+    assert.deepEqual(whitelist(dir, ['web/*/dist/*.min.js']), [
+      'web/dom/dist/dom.min.js',
+      'web/xr/dist/xr.min.js',
+    ]);
+  });
+
+  test('a staged @iwer/native without one of its preludes is a problem', () => {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'iwn-preludes-'));
+    for (const [f, text] of [
+      ['package.json', '{"name":"@iwer/native","version":"1.0.0"}'],
+      [
+        'release/template-assets.json',
+        '{"preludes":["web/a/dist/a.min.js","web/b/dist/b.min.js"],"workerPreludes":["web/a/dist/a.min.js"]}',
+      ],
+      ['web/a/dist/a.min.js', 'x'],
+    ] as const)
+      (mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }),
+        writeFileSync(path.join(dir, f), text));
+    const problems = checkStage(dir);
+    assert.ok(problems.includes('missing web/b/dist/b.min.js'));
+    assert.ok(!problems.includes('missing web/a/dist/a.min.js'));
+  });
 });
 
 describe('third-party verification', () => {

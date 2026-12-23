@@ -118,7 +118,7 @@ export function stagedPackageJson(pkg) {
   return out;
 }
 
-/** Expand package.json "files" (dirs, files, `!` negations) against the tree; returns relative paths. */
+/** Expand package.json "files" (dirs, files, `*` patterns, `!` negations) against the tree; returns relative paths. */
 export function whitelist(root, files) {
   const include = new Set();
   const negations = files
@@ -126,6 +126,14 @@ export function whitelist(root, files) {
     .map((f) => globToRe(f.slice(1)));
   for (const entry of files.filter((f) => !f.startsWith('!'))) {
     const rel = entry.replace(/\/$/, '');
+    if (rel.includes('*')) {
+      // the files under the part before the first wildcard that the whole pattern matches
+      const base = rel.slice(0, rel.lastIndexOf('/', rel.indexOf('*')) + 1);
+      const re = globToRe(rel);
+      for (const f of walk(path.join(root, base)))
+        if (re.test(base + f)) include.add(base + f);
+      continue;
+    }
     const abs = path.join(root, rel);
     if (!existsSync(abs)) continue;
     if (statSync(abs).isDirectory())
@@ -183,6 +191,15 @@ export function checkStage(
     ...(REQUIRED[pkg.name] ?? []),
   ])
     if (!existsSync(path.join(dir, f))) problems.push(`missing ${f}`);
+  // What @iwer/native/preludes hands to @iwer/native-node: without one of them no page starts.
+  const assetList = path.join(dir, 'release/template-assets.json');
+  if (pkg.name === '@iwer/native' && existsSync(assetList)) {
+    const { preludes, workerPreludes } = JSON.parse(
+      readFileSync(assetList, 'utf8'),
+    );
+    for (const f of new Set([...preludes, ...workerPreludes]))
+      if (!existsSync(path.join(dir, f))) problems.push(`missing ${f}`);
+  }
   if (existsSync(path.join(dir, 'README.md'))) {
     const head = readFileSync(path.join(dir, 'README.md'), 'utf8')
       .split('\n')

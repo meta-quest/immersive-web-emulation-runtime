@@ -7,10 +7,9 @@
  */
 
 // The native runtime packages are released in lockstep: one version for @iwer/native (the shared core),
-// @iwer/native-node, @iwer/native-metavr and every @iwer/angle-<platform>. The public ones are a changesets "fixed"
-// group with iwer (.changeset/config.json); the private ones (native-node, angle-*) are not versioned by changesets,
-// so `pnpm version` runs this script to give them @iwer/native's version. @iwer/native-node checks at load time that
-// the installed @iwer/native is the version it was built against.
+// @iwer/native-node, @iwer/native-metavr and every @iwer/angle-<platform>. They are in the changesets "fixed" group with
+// iwer (.changeset/config.json); `pnpm version` runs this script after changesets, and CI checks with it.
+// @iwer/native-node checks at load time that the installed @iwer/native is the version it was built against.
 //
 //   node scripts/lockstep.mjs           check: exit 1 when a lockstep package has another version
 //   node scripts/lockstep.mjs --write   set every lockstep package to @iwer/native's version

@@ -1,7 +1,6 @@
 {
   "name": "@iwer/angle-linux-x64",
   "version": "2.10.0",
-  "private": true,
   "description": "The ANGLE bundle @iwer/native-node renders WebGL with on linux-x64: ANGLE (Vulkan backend, headless) with lavapipe, Mesa's CPU Vulkan driver, and the Khronos Vulkan loader. Built from public upstream sources by packages/angle/build.sh; BUNDLE.txt records the pinned commits, THIRD_PARTY.json every shipped component and its license.",
   "os": [
     "linux"
@@ -16,8 +15,17 @@
   ],
   "scripts": {
     "build": "../angle/build.sh linux-x64 bundle",
-    "prepack": "node ../angle/check-bundle.mjs linux-x64 bundle"
+    "prepack": "node ../angle/check-bundle.mjs linux-x64 bundle",
+    "prepublishOnly": "node ../native-node/scripts/release-files.mjs check linux-x64"
   },
   "license": "SEE LICENSE IN LICENSE.md",
-  "author": "Felix Zhang <fe1ix@meta.com>"
+  "author": "Felix Zhang <fe1ix@meta.com>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/meta-quest/immersive-web-emulation-runtime.git",
+    "directory": "packages/angle-linux-x64"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
 }
