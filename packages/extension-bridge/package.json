@@ -40,7 +40,7 @@
   "homepage": "https://github.com/meta-quest/immersive-web-emulation-runtime#readme",
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
-    "ws": "^8.21.0",
+    "ws": "^8.23.0",
     "zod": "^3.25.0"
   },
   "peerDependencies": {
