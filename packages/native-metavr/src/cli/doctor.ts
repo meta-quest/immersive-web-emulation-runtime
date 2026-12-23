@@ -14,8 +14,8 @@ import {
 } from '../../packager/src/keystore.ts';
 import { checkIdentity } from '../../packager/src/signing-key.ts';
 import path from 'node:path';
-import { IWSDK_CONFIG_FILE, loadNativeProject } from '../config/load.ts';
-import { NativeConfigError } from '../config/validate.ts';
+import { IWSDK_CONFIG_FILE, loadNativeProject } from '@iwer/native';
+import { NativeConfigError } from '@iwer/native';
 import {
   checkoutTemplatePath,
   openBundledTemplate,
@@ -137,7 +137,7 @@ export function templateCheck(ctx: DoctorContext): DoctorCheck {
           id: 'template',
           status: 'fail',
           summary: `template APK: $IWER_NATIVE_TEMPLATE points at ${explicit}, which does not exist`,
-          hint: 'Unset IWER_NATIVE_TEMPLATE to use the template bundled with @iwer/native.',
+          hint: 'Unset IWER_NATIVE_TEMPLATE to use the template bundled with @iwer/native-metavr.',
         };
   const root = ctx.templateRoot ?? packageRoot();
   try {
@@ -149,7 +149,7 @@ export function templateCheck(ctx: DoctorContext): DoctorCheck {
           id: 'template',
           status: 'fail',
           summary: `template APK: the bundled template is missing (${bundled.file})`,
-          hint: 'Reinstall @iwer/native (npm install @iwer/native).',
+          hint: 'Reinstall @iwer/native-metavr (npm install @iwer/native-metavr).',
         };
       return {
         id: 'template',
@@ -169,7 +169,7 @@ export function templateCheck(ctx: DoctorContext): DoctorCheck {
       id: 'template',
       status: 'fail',
       summary: `template APK: ${(e as Error).message.split('\n')[0]}`,
-      hint: 'Reinstall @iwer/native (npm install @iwer/native), or pass --template <apk> to pack.',
+      hint: 'Reinstall @iwer/native-metavr (npm install @iwer/native-metavr), or pass --template <apk> to pack.',
     };
   }
   if (existsSync(checkoutTemplatePath(root)))
@@ -182,7 +182,7 @@ export function templateCheck(ctx: DoctorContext): DoctorCheck {
     id: 'template',
     status: 'warn',
     summary: 'template APK: none available, so pack needs --template <apk>',
-    hint: 'This @iwer/native copy carries no template (a source checkout?). Install the published package or pass --template.',
+    hint: 'This @iwer/native-metavr copy carries no template (a source checkout?). Install the published package or pass --template.',
   };
 }
 

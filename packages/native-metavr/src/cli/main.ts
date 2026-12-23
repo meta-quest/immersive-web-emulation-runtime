@@ -25,8 +25,8 @@ import {
   loadNativeProject,
   type LoadedNativeProject,
   type LoadNativeProjectOptions,
-} from '../config/load.ts';
-import { NativeConfigError } from '../config/validate.ts';
+} from '@iwer/native';
+import { NativeConfigError } from '@iwer/native';
 import {
   defaultExec,
   locateAdb,
@@ -35,9 +35,9 @@ import {
 } from '../util/exec.ts';
 import { VERSION } from '../version.ts';
 import { runDoctor, type CheckStatus } from './doctor.ts';
-import { checkProject, runCompatCommand } from '../../compat/src/cli.ts';
-import { formatCompatReport } from '../../compat/src/check.ts';
-import { phaseMsProblem } from '../../compat/src/trace-run.ts';
+import { checkProject, runCompatCommand } from '@iwer/native';
+import { formatCompatReport } from '@iwer/native';
+import { phaseMsProblem } from '@iwer/native';
 
 /** Exit codes. */
 export const EXIT = {

@@ -5,7 +5,7 @@
  * This source code is licensed under the MIT license found in the
  * LICENSE file in the root directory of this source tree.
  */
-// Puts the release template APK into @iwer/native for `pnpm release` (changeset publish), which publishes this
+// Puts the release template APK into @iwer/native-metavr for `pnpm release` (changeset publish), which publishes this
 // directory like every other IWER package.
 //
 //   node release/prepublish.mjs --check     the root `release` script, before changeset publish: the template is
@@ -19,7 +19,7 @@
 //   node release/prepublish.mjs --restore   postpack: packager/templates.json back to the tree's "bundled": null
 //
 // The template comes from release/build-release.sh on a machine with the Android NDK and the prebuilt V8
-// (RELEASE.md), built at the commit being published so its runtime version is this package's version. Copy it to
+// (../native/RELEASE.md), built at the commit being published so its runtime version is this package's version. Copy it to
 // prebuilt/iwer-native-template.apk (gitignored) or point IWN_TEMPLATE_APK at it. Without it nothing publishes.
 import {
   copyFileSync,
@@ -32,15 +32,19 @@ import {
 } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { PKG } from './lib.mjs';
+// The staging checks are shared with @iwer/native (its release/stage-package.mjs).
 import {
   BUNDLED_TEMPLATE_PATH,
   bundleTemplate,
   checkStage,
   stagedPackageJson,
   whitelist,
-} from './stage-package.mjs';
+} from '../../native/release/stage-package.mjs';
+
+/** This package (@iwer/native-metavr). */
+const PKG = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 const TEMPLATES = path.join(PKG, 'packager', 'templates.json');
 

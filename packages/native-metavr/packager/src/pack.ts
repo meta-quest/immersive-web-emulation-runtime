@@ -21,9 +21,9 @@ import {
   writeFileSync,
 } from 'node:fs';
 import path from 'node:path';
-import { CAMERA_SIGNAL, scanDist } from '../../compat/src/scan.ts';
-import { withFeature } from '../../src/config/resolve.ts';
-import type { ResolvedNativeTarget } from '../../src/config/types.ts';
+import { CAMERA_SIGNAL, scanDist } from '@iwer/native';
+import { withFeature } from '@iwer/native';
+import type { ResolvedNativeTarget } from '@iwer/native';
 import { signApk, verifyApk, type VerifyResult } from './apk-sign.ts';
 import { decodeAxml, encodeAxml } from './axml.ts';
 import {
@@ -32,7 +32,7 @@ import {
   scanIndexHtml,
   storeUncompressed,
   type IndexInfo,
-} from './dist.ts';
+} from '@iwer/native';
 import { loadKeystoreFile } from './keystore.ts';
 import {
   applyManifest,

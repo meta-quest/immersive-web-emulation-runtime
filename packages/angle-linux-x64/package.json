@@ -1,6 +1,6 @@
 {
   "name": "@iwer/angle-linux-x64",
-  "version": "0.1.0",
+  "version": "2.10.0",
   "private": true,
   "description": "The ANGLE bundle @iwer/native-node renders WebGL with on linux-x64: ANGLE (Vulkan backend, headless) with lavapipe, Mesa's CPU Vulkan driver, and the Khronos Vulkan loader. Built from public upstream sources by packages/angle/build.sh; BUNDLE.txt records the pinned commits, THIRD_PARTY.json every shipped component and its license.",
   "os": [

@@ -33,8 +33,8 @@ import {
   type CliIo,
 } from '../src/cli/main.ts';
 import { runDoctor } from '../src/cli/doctor.ts';
-import { loadNativeProject } from '../src/config/load.ts';
-import { NativeConfigError } from '../src/config/validate.ts';
+import { loadNativeProject } from '@iwer/native';
+import { NativeConfigError } from '@iwer/native';
 import {
   locateAdb,
   parseAdbDevices,

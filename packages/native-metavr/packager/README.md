@@ -17,7 +17,7 @@ Status (2026-10-20): working end to end, verified on two Quest 3S:
 ## Pipeline
 
 ```
-iwsdk.config.json "native" ──validate/resolve (src/config)──┐
+iwsdk.config.json "native" ──validate/resolve (@iwer/native src/config)──┐
 dist/ ──list, scan index.html, refuse injected IWER──────────┤
 template APK ──open, check contract──────────────────────────┤
                                                              ▼
@@ -34,21 +34,21 @@ template APK ──open, check contract─────────────�
  sign: APK Signing Block with v2 + v3 (+ 4096 padding) → self-verify → atomic write
 ```
 
-| source file                      | what                                                                                                                       |
-| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `src/pack.ts`                    | the orchestrator, signing-key choice, report (PKG-11)                                                                      |
-| `src/zip.ts`                     | ZIP reader, deterministic aligning writer, `zipalign -c -P 16 4` equivalent                                                |
-| `src/axml.ts`, `src/manifest.ts` | Android binary XML codec; manifest rewrite and summary (PKG-8)                                                             |
-| `src/apk-sign.ts`                | APK Signature Scheme v2/v3 signer and verifier (PKG-7)                                                                     |
-| `src/keystore.ts`, `src/der.ts`  | PKCS#12 reader (PBES2/AES, SHA-1/SHA-2 MAC); refuses JKS, JCEKS and legacy 3DES/RC2 PKCS#12 with the conversion command    |
-| `src/signing-key.ts`             | per-machine debug key, self-signed X.509                                                                                   |
-| `src/dist.ts`                    | dist walk, compression policy, `index.html` scan (PKG-5), injection check (PKG-6)                                          |
-| `src/runtime-config.ts`          | `assets/iwn/config.json`                                                                                                   |
-| `src/template.ts`                | template resolution, pinned download + cache + checksum (PKG-2)                                                            |
-| `src/png.ts`                     | PNG decode/encode/resize for icons                                                                                         |
-| `src/splash.ts`, `src/ttf.ts`    | the launch splash image (generated card or the app's PNG) and the small TrueType reader/rasterizer that draws the app name |
-| `template/`                      | stand-in template build (`build-template.mjs`, manifest, `src/template_main.c`)                                            |
-| `templates.json`                 | the pinned template for this package version (null until CI publishes one)                                                 |
+| source file                         | what                                                                                                                       |
+| ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `src/pack.ts`                       | the orchestrator, signing-key choice, report (PKG-11)                                                                      |
+| `src/zip.ts`                        | ZIP reader, deterministic aligning writer, `zipalign -c -P 16 4` equivalent                                                |
+| `src/axml.ts`, `src/manifest.ts`    | Android binary XML codec; manifest rewrite and summary (PKG-8)                                                             |
+| `src/apk-sign.ts`                   | APK Signature Scheme v2/v3 signer and verifier (PKG-7)                                                                     |
+| `src/keystore.ts`, `src/der.ts`     | PKCS#12 reader (PBES2/AES, SHA-1/SHA-2 MAC); refuses JKS, JCEKS and legacy 3DES/RC2 PKCS#12 with the conversion command    |
+| `src/signing-key.ts`                | per-machine debug key, self-signed X.509                                                                                   |
+| `@iwer/native` `compat/src/dist.ts` | dist walk, compression policy, `index.html` scan (PKG-5), injection check (PKG-6)                                          |
+| `src/runtime-config.ts`             | `assets/iwn/config.json`                                                                                                   |
+| `src/template.ts`                   | template resolution, pinned download + cache + checksum (PKG-2)                                                            |
+| `src/png.ts`                        | PNG decode/encode/resize for icons                                                                                         |
+| `src/splash.ts`, `src/ttf.ts`       | the launch splash image (generated card or the app's PNG) and the small TrueType reader/rasterizer that draws the app name |
+| `template/`                         | stand-in template build (`build-template.mjs`, manifest, `src/template_main.c`)                                            |
+| `templates.json`                    | the pinned template for this package version (null until CI publishes one)                                                 |
 
 ## Template contract (for the runtime's template build)
 
@@ -193,7 +193,7 @@ iwer-native run     [<pkg>] [--inspect] [--inspect-brk] [--query <qs>] [--v8-fla
 What IWSDK needs (the IWSDK diff of this stack implements it):
 
 1. **Config section.** `iwsdk.config.json` gains the `native` section this package validates
-   (`src/config/schema.ts`, documented in `../README.md`): `packageId` (required), `appName`, `version`,
+   (@iwer/native `src/config/schema.ts`, documented in `../README.md`): `packageId` (required), `appName`, `version`,
    `versionCode`, `icon`, `frameRate`, `foveation`, `features`, `permissions`, `network.allow`, `signing`
    (`keystore`, `keyAlias`, `storePasswordEnv`, `keyPasswordEnv`). IWSDK's `validateIwsdkProjectManifest`
    rejects unknown root keys today, so IWSDK must accept `native` and delegate its validation to

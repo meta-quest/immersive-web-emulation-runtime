@@ -42,7 +42,7 @@ import {
   readZip,
   writeZip,
 } from '../src/zip.ts';
-import { resolveNativeTarget } from '../../src/config/resolve.ts';
+import { resolveNativeTarget } from '@iwer/native';
 import { templateManifest, templateManifest290 } from './helpers.ts';
 
 describe('zip', () => {

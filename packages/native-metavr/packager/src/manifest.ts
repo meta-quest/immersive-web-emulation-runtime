@@ -19,7 +19,7 @@
  */
 
 import { readFileSync } from 'node:fs';
-import type { ResolvedNativeTarget } from '../../src/config/types.ts';
+import type { ResolvedNativeTarget } from '@iwer/native';
 import {
   ANDROID_NS,
   AxmlError,

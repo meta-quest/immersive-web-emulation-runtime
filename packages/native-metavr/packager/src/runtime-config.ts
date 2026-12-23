@@ -15,8 +15,8 @@
  * No timestamps or absolute paths go in: packing is reproducible (PKG-9).
  */
 
-import type { ResolvedNativeTarget } from '../../src/config/types.ts';
-import type { IndexInfo } from './dist.ts';
+import type { ResolvedNativeTarget } from '@iwer/native';
+import type { IndexInfo } from '@iwer/native';
 import { SPLASH_RUNTIME_IMAGE } from './splash.ts';
 
 export type BuildType = 'debug' | 'release';

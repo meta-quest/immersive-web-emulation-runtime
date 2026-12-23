@@ -1,0 +1,6 @@
+node_modules/
+/lib/
+# the release template APK for publishing (release/prepublish.mjs); never committed
+/prebuilt/
+# release/build-release.sh and stage outputs
+/release/out/

@@ -8,7 +8,8 @@
       "@iwer/devui",
       "@iwer/sem",
       "@iwer/extension-bridge",
-      "@iwer/native"
+      "@iwer/native",
+      "@iwer/native-metavr"
     ]
   ],
   "linked": [],

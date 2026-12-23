@@ -6,12 +6,18 @@ keeps build-machine paths, review metadata and the names listed in `IWN_CONTENT_
 - `src/config/`: the `native` section: types, validator (`validate.ts`), defaults and the manifest
   permissions/features it implies (`resolve.ts`, `features.ts`), project loading with file checks (`load.ts`), and a
   JSON Schema for editors (`schema.ts`). Node-only, no dependencies.
-- `src/cli/`: `iwer-native` (`main.ts`) and `doctor` checks (`doctor.ts`). Every side effect goes through an
-  injectable `CliIo` (`exec`, `env`, output), so the tests run headless without adb or a headset.
-- `packager/`: the Node packer/signer: template APK + dist → signed APK, no Android SDK needed.
-- `compat/`: the compat checker and the API inventory the support matrix is generated from.
+- `src/preludes/`: `@iwer/native/preludes`, the preludes every host evaluates (and `preludesVersion()`, which
+  `@iwer/native-node` checks against the version it was built against).
+- `compat/`: the compat checker, the dist walk (`compat/src/dist.ts`) and the API inventory the support matrix is
+  generated from.
+- The headset host lives in `../native-metavr` (`@iwer/native-metavr`): the `iwer-native` CLI (`src/cli/`), the
+  packer/signer (`packager/`), the template APK and its release scripts (`release/build-release.sh`,
+  `prepublish.mjs`, `stage-template-assets.mjs`). It imports this package through its built `lib/` (build this
+  package first). The Node host is `../native-node`. All of them are released in lockstep
+  (`node ../../scripts/lockstep.mjs`).
 - `runtime/`, `web/`: the native runtime (C++, CMake) and its JS preludes. They are built into the template APK by
-  `release/build-release.sh` and are not part of the npm package.
+  `../native-metavr/release/build-release.sh` and compiled into `@iwer/native-node`'s addon (source-level sharing:
+  its CMake compiles `runtime/<module>`); the npm package ships only the built preludes, the bootstrap and fonts.
 - `release/`: release engineering (notices, third-party verification, support matrix, staging). See
   [RELEASE.md](RELEASE.md).
 
@@ -21,10 +27,10 @@ Node 24 (or 22.18+) runs the TypeScript sources directly (type stripping), so te
 pnpm install         # once, from the IWER monorepo root: the whole workspace, this package and web/* included
 pnpm test            # node:test, headless: no adb, no headset, no network
 pnpm run typecheck   # typecheck:all adds every web/* package
-pnpm run build       # tsc → lib/ (the bin runs lib/src/cli/main.js; works on Node 20.19+)
+pnpm run build       # tsc → lib/ and the web/* preludes (what @iwer/native-metavr and @iwer/native-node import)
 pnpm run test:all    # the package's tests and every web/* suite (what the root `pnpm test:all` runs)
 pnpm run build:web   # every web/* prelude bundle, in dependency order (glue first)
-pnpm run verify      # typecheck + tests + build + bin --help
+pnpm run verify      # typecheck + tests + build
 pnpm run release:check   # notices up to date, every bundled dependency recorded (THIRD_PARTY.md)
 ```
 

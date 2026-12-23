@@ -17,6 +17,8 @@ import { fileURLToPath } from 'node:url';
 export interface PreludeManifest {
   /** The package root the paths below live in. */
   root: string;
+  /** This @iwer/native's version ({@link preludesVersion}). */
+  version: string;
   /** The core bootstrap (`runtime/core/js/bootstrap.js`): evaluated first, returns `(natives, global) => void`. */
   bootstrap: string;
   /** Page preludes, in evaluation order (the APK's `config.preludes`). */
@@ -54,6 +56,21 @@ function packageRoot(): string {
 }
 
 /**
+ * The version of this @iwer/native (its package.json, so a re-packed copy reports the version it was packed as). A
+ * host built against @iwer/native compares it with the version it was built against: the preludes and the natives
+ * they call change together (@iwer/native, @iwer/native-node and @iwer/native-metavr are released in lockstep).
+ */
+export function preludesVersion(): string {
+  return (
+    JSON.parse(
+      readFileSync(path.join(packageRoot(), 'package.json'), 'utf8'),
+    ) as {
+      version: string;
+    }
+  ).version;
+}
+
+/**
  * Reads the prelude manifest and checks that every file exists. Throws with the command that builds them when the
  * preludes were not built (a source checkout before `pnpm --filter @iwer/native run build`).
  */
@@ -65,6 +82,7 @@ export function preludeManifest(): PreludeManifest {
   const resolve = (rel: string) => path.join(root, rel);
   const manifest: PreludeManifest = {
     root,
+    version: preludesVersion(),
     bootstrap: resolve('runtime/core/js/bootstrap.js'),
     page: assets.preludes.map(resolve),
     worker: assets.workerPreludes.map(resolve),

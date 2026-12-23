@@ -5,13 +5,11 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-// Release engineering for the public alpha: package shape, bundled template
-// resolution + checksum, third-party verification, notices, support matrix, staging checks.
+// Release engineering for the public alpha: package shape, third-party verification, notices, support matrix,
+// staging checks. The template APK (bundling, checksum, prepublish) is @iwer/native-metavr's (its test/release.test.ts).
 
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import {
-  appendFileSync,
   cpSync,
   existsSync,
   mkdirSync,
@@ -19,14 +17,10 @@ import {
   readFileSync,
   writeFileSync,
 } from 'node:fs';
-import { spawnSync } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
 import { describe, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { resolveTemplate, TemplateError } from '../packager/src/template.ts';
-import { templateCheck } from '../src/cli/doctor.ts';
-import { buildTestTemplate, scratchDir } from '../packager/test/helpers.ts';
 // @ts-expect-error: plain .mjs release scripts have no type declarations
 import { generateNotices } from '../release/notices.mjs';
 // @ts-expect-error: plain .mjs release scripts have no type declarations
@@ -52,11 +46,12 @@ const {
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
-const sha256 = (b: Buffer) => createHash('sha256').update(b).digest('hex');
 
 describe('package shape', () => {
   test('a public IWER package: fixed-group version, publish hooks, public publishConfig', () => {
     assert.equal(pkg.name, '@iwer/native');
+    // Only forwards to @iwer/native-metavr, which has the CLI (cli-moved.test.ts).
+    assert.deepEqual(pkg.bin, { 'iwer-native': 'bin/iwer-native.mjs' });
     assert.equal(pkg.private, undefined); // PKG-15: published from the tree by pnpm release
     const iwer = JSON.parse(
       readFileSync(path.join(root, '../iwer/package.json'), 'utf8'),
@@ -74,34 +69,32 @@ describe('package shape', () => {
         (g: string[]) => g.includes('iwer') && g.includes('@iwer/native'),
       ),
     );
-    assert.equal(
-      pkg.scripts.prepublishOnly,
-      'pnpm run build && node release/prepublish.mjs',
-    );
-    assert.equal(pkg.scripts.prepack, 'node release/prepublish.mjs --pack');
-    assert.equal(pkg.scripts.postpack, 'node release/prepublish.mjs --restore');
+    assert.equal(pkg.scripts.prepublishOnly, 'pnpm run build');
     assert.equal(
       pkg.scripts['release:ready'],
-      'node release/prepublish.mjs --check',
+      'node release/stage-package.mjs',
     );
     assert.deepEqual(pkg.publishConfig, { access: 'public' });
     assert.equal(pkg.license, 'MIT');
-    assert.deepEqual(pkg.bin, { 'iwer-native': 'bin/iwer-native.mjs' });
     assert.equal(pkg.exports['.'].types, './lib/src/index.d.ts');
     assert.ok(pkg.engines.node.includes('>=20.19.0'));
     assert.deepEqual(
       pkg.dependencies ?? {},
       {},
-      'the published CLI has no runtime dependencies',
+      'the shared core has no runtime dependencies',
     );
   });
 
-  test('files whitelist ships the CLI, the template, the preludes, licences and docs, nothing else', () => {
+  test('files whitelist ships the library, the preludes, licences and docs, nothing else (no template APK)', () => {
+    for (const f of pkg.files as string[])
+      assert.doesNotMatch(
+        f,
+        /\.apk$|^prebuilt\/|^packager\//,
+        `${f}: the template APK and packer are @iwer/native-metavr's`,
+      );
     for (const f of [
       'bin/',
       'lib/',
-      'packager/templates.json',
-      'prebuilt/iwer-native-template.apk',
       'compat/data/',
       'README.md',
       'LICENSE',
@@ -123,7 +116,7 @@ describe('package shape', () => {
     for (const f of pkg.files.filter((f: string) => !preludeFiles.includes(f)))
       assert.doesNotMatch(
         f,
-        /^(src|runtime|web|test|release|packager\/src|packager\/template)\b/,
+        /^(src|runtime|web|test|release|packager)\b/,
         `files must not ship ${f}`,
       );
     assert.ok(pkg.files.includes('!lib/**/*.map'));
@@ -172,129 +165,6 @@ describe('package shape', () => {
       whitelist(dir, ['lib/', '!lib/**/*.map', 'README.md', 'missing.apk']),
       ['README.md', 'lib/a.js', 'lib/sub/b.d.ts'],
     );
-  });
-});
-
-describe('bundled template (alpha delivery)', () => {
-  async function fakePackage(opts: { tamper?: boolean; file?: string } = {}) {
-    const dir = scratchDir('bundled');
-    const tpl = await buildTestTemplate(dir);
-    writeFileSync(path.join(dir, 'package.json'), '{"name":"@iwer/native"}\n');
-    mkdirSync(path.join(dir, 'packager'), { recursive: true });
-    mkdirSync(path.join(dir, 'prebuilt'), { recursive: true });
-    const apk = path.join(dir, 'prebuilt', 'iwer-native-template.apk');
-    writeFileSync(apk, tpl.buffer);
-    writeFileSync(
-      path.join(dir, 'packager', 'templates.json'),
-      JSON.stringify({
-        bundled: {
-          file: opts.file ?? 'prebuilt/iwer-native-template.apk',
-          version: '0.1.0-test',
-          sha256: sha256(tpl.buffer),
-          size: tpl.buffer.length,
-        },
-        template: null,
-      }),
-    );
-    if (opts.tamper) appendFileSync(apk, Buffer.from([0]));
-    return { dir, apk, tpl };
-  }
-
-  test('is used before the pinned download and the checkout template, verified', async () => {
-    const { dir, apk, tpl } = await fakePackage();
-    const fetchImpl = (() => {
-      throw new Error('must not download');
-    }) as unknown as typeof fetch;
-    const t = await resolveTemplate({ root: dir, env: {}, fetchImpl });
-    assert.equal(t.source, 'bundled');
-    assert.equal(t.file, apk);
-    assert.equal(t.sha256, sha256(tpl.buffer));
-  });
-
-  test('an explicit --template still wins', async () => {
-    const { dir, tpl } = await fakePackage();
-    const t = await resolveTemplate({ root: dir, env: {}, explicit: tpl.file });
-    assert.equal(t.source, 'explicit');
-  });
-
-  test('a tampered bundled template is refused with a reinstall hint', async () => {
-    const { dir } = await fakePackage({ tamper: true });
-    await assert.rejects(
-      resolveTemplate({ root: dir, env: {} }),
-      (e: unknown) =>
-        e instanceof TemplateError &&
-        /does not match its checksum/.test(e.message) &&
-        /reinstall/.test(e.message),
-    );
-  });
-
-  test('a bundled path outside the package is refused', async () => {
-    const { dir } = await fakePackage({ file: '../evil.apk' });
-    await assert.rejects(
-      resolveTemplate({ root: dir, env: {} }),
-      /must be a path inside the package/,
-    );
-  });
-
-  test('a listed but missing bundled file asks for a reinstall, not a checkout build', async () => {
-    const { dir, apk } = await fakePackage();
-    const { rmSync } = await import('node:fs');
-    rmSync(apk);
-    await assert.rejects(
-      resolveTemplate({ root: dir, env: {} }),
-      (e: unknown) =>
-        e instanceof TemplateError &&
-        /bundled with @iwer\/native is missing/.test(e.message) &&
-        /reinstall/.test(e.message) &&
-        !/build-template/.test(e.message),
-    );
-  });
-
-  test('doctor reports the bundled template with its checksum verified', async () => {
-    const { dir, apk, tpl } = await fakePackage();
-    const ok = templateCheck({
-      nodeVersion: '24.0.0',
-      env: {},
-      projectRoot: dir,
-      exec: null as never,
-      templateRoot: dir,
-    });
-    assert.equal(ok.status, 'ok');
-    assert.match(
-      ok.summary,
-      new RegExp(
-        `bundled, runtime 0\\.1\\.0-test, sha256 verified \\(${sha256(tpl.buffer).slice(0, 16)}`,
-      ),
-    );
-    assert.doesNotMatch(ok.summary, /milestone|not published/);
-    appendFileSync(apk, Buffer.from([0]));
-    const bad = templateCheck({
-      nodeVersion: '24.0.0',
-      env: {},
-      projectRoot: dir,
-      exec: null as never,
-      templateRoot: dir,
-    });
-    assert.equal(bad.status, 'fail');
-    assert.match(bad.summary, /does not match its checksum/);
-    const { rmSync } = await import('node:fs');
-    rmSync(apk);
-    const gone = templateCheck({
-      nodeVersion: '24.0.0',
-      env: {},
-      projectRoot: dir,
-      exec: null as never,
-      templateRoot: dir,
-    });
-    assert.equal(gone.status, 'fail');
-    assert.match(gone.hint!, /Reinstall @iwer\/native/);
-  });
-
-  test('the committed templates.json bundles nothing (the tree never holds the binary)', () => {
-    const t = JSON.parse(
-      readFileSync(path.join(root, 'packager', 'templates.json'), 'utf8'),
-    );
-    assert.equal(t.bundled, null);
   });
 });
 
@@ -746,7 +616,6 @@ describe('staging checks', () => {
       'README.md',
       'THIRD_PARTY_NOTICES.txt',
       'LICENSE',
-      'packager/templates.json',
       'package.json',
     ])
       (mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }),
@@ -776,61 +645,5 @@ describe('staging checks', () => {
     assert.match(head, /alpha/i);
     assert.match(head, /not every web API is supported/i);
     assert.match(head, /NotSupportedError/);
-  });
-});
-
-describe('release/prepublish.mjs (pnpm release)', () => {
-  const run = (args: string[], env: Record<string, string> = {}) =>
-    spawnSync(
-      process.execPath,
-      [path.join(root, 'release/prepublish.mjs'), ...args],
-      {
-        encoding: 'utf8',
-        env: { ...process.env, ...env },
-      },
-    );
-
-  test('refuses to publish without the template APK', () => {
-    const r = run(['--check'], {
-      IWN_TEMPLATE_APK: path.join(os.tmpdir(), 'no-such-template.apk'),
-    });
-    assert.equal(r.status, 1);
-    assert.match(r.stderr, /no template APK at .*no-such-template\.apk/);
-    assert.match(r.stderr, /release\/build-release\.sh/);
-  });
-
-  test('--pack fails when a named IWN_TEMPLATE_APK is missing', () => {
-    const r = run(['--pack'], {
-      IWN_TEMPLATE_APK: path.join(os.tmpdir(), 'no-such-template.apk'),
-    });
-    assert.equal(r.status, 1);
-    assert.match(r.stderr, /no template APK at .*no-such-template\.apk/);
-  });
-
-  test(
-    '--pack without a template packs as before and warns the tarball is not publishable',
-    { skip: existsSync(path.join(root, 'prebuilt/iwer-native-template.apk')) },
-    () => {
-      const file = path.join(root, 'packager/templates.json');
-      const before = readFileSync(file, 'utf8');
-      const env = { ...process.env };
-      delete env.IWN_TEMPLATE_APK;
-      const r = spawnSync(
-        process.execPath,
-        [path.join(root, 'release/prepublish.mjs'), '--pack'],
-        { encoding: 'utf8', env },
-      );
-      assert.equal(r.status, 0, r.stderr);
-      assert.match(r.stderr, /must not be published/);
-      assert.equal(readFileSync(file, 'utf8'), before);
-    },
-  );
-
-  test('--restore leaves the tree\'s "bundled": null alone', () => {
-    const file = path.join(root, 'packager/templates.json');
-    const before = readFileSync(file, 'utf8');
-    assert.equal(JSON.parse(before).bundled, null);
-    assert.equal(run(['--restore']).status, 0);
-    assert.equal(readFileSync(file, 'utf8'), before);
   });
 });

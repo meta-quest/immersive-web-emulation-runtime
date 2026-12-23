@@ -6,19 +6,22 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-// Stages the npm package for the public alpha and checks it. Never publishes.
+// Stages an npm package of the native runtime for the public alpha and checks it. Never publishes. Shared by
+// @iwer/native (this package, the default) and @iwer/native-metavr (--package ../native-metavr; its
+// release/prepublish.mjs uses the same checks).
 //
-//   node release/stage-package.mjs [--template <apk>] [--out <dir>] [--pack] [--allow-missing-template] [--json]
+//   node release/stage-package.mjs [--package <dir>] [--template <apk>] [--out <dir>] [--pack]
+//        [--allow-missing-template] [--json]
 //
-// 1. Copies the `files` whitelist of package.json into <out>/package (default release/out/package) and writes a
-//    package.json there without dev-only fields: a dry run of what `pnpm release` publishes from the tree, which
-//    release/prepublish.mjs checks the same way. --template <apk> bundles the release template: copied to prebuilt/iwer-native-template.apk in
-//    the copy, opened with the packer's template reader (contract check), and recorded with its sha256/size/runtime
-//    version as "bundled" in the copy's packager/templates.json. The tree never holds the 40 MB binary or its
-//    checksum.
+// 1. Copies the `files` whitelist of <package>/package.json into <out>/package (default <package>/release/out/package)
+//    and writes a package.json there without dev-only fields: a dry run of what `pnpm release` publishes from the
+//    tree. --template <apk> (@iwer/native-metavr only) bundles the release template: copied to
+//    prebuilt/iwer-native-template.apk in the copy, opened with the packer's template reader (contract check), and
+//    recorded with its sha256/size/runtime version as "bundled" in the copy's packager/templates.json. The tree never
+//    holds the 40 MB binary or its checksum.
 // 2. Checks the copy: LICENSE, THIRD_PARTY_NOTICES.txt and README (alpha disclaimer first) present; lib/ built and
-//    VERSION == package.json version; the bundled template present and matching packager/templates.json's sha256;
-//    no sources, tests, keystores, maps or node_modules; tarball within budget.
+//    VERSION == package.json version; a package that ships packager/templates.json has its bundled template, matching
+//    the sha256; no sources, tests, keystores, maps or node_modules; tarball within budget.
 // 3. Runs `npm pack --dry-run --json` in the copy and prints the file list and a size report
 //    (writes <out>/pack-dry-run.json and <out>/size-report.md). With --pack it also writes the tarball to <out>/.
 // Exit 1 when a check fails.
@@ -103,6 +106,15 @@ export function stagedPackageJson(pkg) {
   delete out.private;
   delete out.devDependencies;
   delete out.scripts; // build, test and publish hooks: nothing a user of the package runs
+  // `npm pack` in the staged copy leaves pnpm's workspace ranges in; the native packages are released in lockstep, so
+  // each means this version (what `pnpm pack` writes for workspace:*).
+  if (out.dependencies)
+    out.dependencies = Object.fromEntries(
+      Object.entries(out.dependencies).map(([name, range]) => [
+        name,
+        range === 'workspace:*' ? pkg.version : range,
+      ]),
+    );
   return out;
 }
 
@@ -134,6 +146,16 @@ function globToRe(glob) {
   return new RegExp(`^${re}$`);
 }
 
+/** Files a staged package must carry besides the licences, README, lib/ entry and its bins. */
+export const REQUIRED = {
+  '@iwer/native': [
+    'compat/data/surface-snapshot.json',
+    'release/template-assets.json',
+    'runtime/core/js/bootstrap.js',
+  ],
+  '@iwer/native-metavr': ['lib/src/cli/main.js', 'packager/templates.json'],
+};
+
 export function checkStage(
   dir,
   { allowMissingTemplate = false, env = process.env } = {},
@@ -141,16 +163,24 @@ export function checkStage(
   const problems = [];
   const pkg = JSON.parse(readFileSync(path.join(dir, 'package.json'), 'utf8'));
   if (pkg.private) problems.push('staged package.json still has "private"');
+  for (const field of [
+    'dependencies',
+    'optionalDependencies',
+    'peerDependencies',
+  ])
+    for (const [name, range] of Object.entries(pkg[field] ?? {}))
+      if (/^(workspace|file|link):/.test(range))
+        problems.push(
+          `package.json ${field}: ${name} is "${range}", which npm cannot install`,
+        );
   for (const f of [
     'LICENSE',
     'THIRD_PARTY_NOTICES.txt',
     'README.md',
-    'bin/iwer-native.mjs',
     'lib/src/index.js',
     'lib/src/index.d.ts',
-    'lib/src/cli/main.js',
-    'compat/data/surface-snapshot.json',
-    'packager/templates.json',
+    ...Object.values(pkg.bin ?? {}),
+    ...(REQUIRED[pkg.name] ?? []),
   ])
     if (!existsSync(path.join(dir, f))) problems.push(`missing ${f}`);
   if (existsSync(path.join(dir, 'README.md'))) {
@@ -171,13 +201,20 @@ export function checkStage(
     problems.push(
       `lib/src/version.js does not say ${pkg.version}: rebuild (pnpm run build)`,
     );
-  const templates = existsSync(path.join(dir, 'packager/templates.json'))
+  // Only the package that ships the template (@iwer/native-metavr) has packager/templates.json.
+  const shipsTemplate = existsSync(path.join(dir, 'packager/templates.json'));
+  const templates = shipsTemplate
     ? JSON.parse(
         readFileSync(path.join(dir, 'packager/templates.json'), 'utf8'),
       )
     : {};
   const b = templates.bundled;
-  if (!b) {
+  if (!shipsTemplate) {
+    if (walk(dir).some((f) => f.endsWith('.apk')))
+      problems.push(
+        'an APK in a package that ships no packager/templates.json',
+      );
+  } else if (!b) {
     if (!allowMissingTemplate)
       problems.push(
         'packager/templates.json has no "bundled" template (run release/build-release.sh)',
@@ -275,7 +312,7 @@ export function sizeReport(packJson, dir) {
     : 0;
   const mb = (n) => `${(n / 1048576).toFixed(2)} MB`;
   const lines = [
-    `# @iwer/native ${packJson.version}: npm package size report`,
+    `# ${packJson.name} ${packJson.version}: npm package size report`,
     '',
     `| | bytes | |`,
     '|---|---|---|',
@@ -302,6 +339,7 @@ export function sizeReport(packJson, dir) {
 if (isMain(import.meta.url)) {
   const { values } = parseArgs({
     options: {
+      package: { type: 'string' },
       template: { type: 'string' },
       out: { type: 'string' },
       pack: { type: 'boolean' },
@@ -309,18 +347,19 @@ if (isMain(import.meta.url)) {
       json: { type: 'boolean' },
     },
   });
-  const out = path.resolve(values.out ?? path.join(PKG, 'release', 'out'));
+  const root = path.resolve(values.package ?? PKG);
+  const out = path.resolve(values.out ?? path.join(root, 'release', 'out'));
   const stage = path.join(out, 'package');
   rmSync(stage, { recursive: true, force: true });
   mkdirSync(stage, { recursive: true });
-  const pkg = JSON.parse(readFileSync(path.join(PKG, 'package.json'), 'utf8'));
-  if (!existsSync(path.join(PKG, 'lib', 'src', 'index.js'))) {
+  const pkg = JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8'));
+  if (!existsSync(path.join(root, 'lib', 'src', 'index.js'))) {
     process.stderr.write('stage: lib/ is not built; run npm run build first\n');
     process.exit(1);
   }
-  for (const f of whitelist(PKG, pkg.files)) {
+  for (const f of whitelist(root, pkg.files)) {
     mkdirSync(path.dirname(path.join(stage, f)), { recursive: true });
-    cpSync(path.join(PKG, f), path.join(stage, f));
+    cpSync(path.join(root, f), path.join(stage, f));
   }
   writeFileSync(
     path.join(stage, 'package.json'),

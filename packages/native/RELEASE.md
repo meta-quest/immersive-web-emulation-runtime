@@ -1,5 +1,14 @@
 # @iwer/native release procedure
 
+> **Package split (2026-12).** The template APK, the packer and the `iwer-native` CLI moved to
+> `@iwer/native-metavr` (`../native-metavr`); `@iwer/native` is the shared core and ships no APK. Read the paths
+> below accordingly: `packager/`, `prebuilt/iwer-native-template.apk`, `bin/iwer-native.mjs`,
+> `release/build-release.sh`, `release/prepublish.mjs` and `release/stage-template-assets.mjs` are now under
+> `../native-metavr/`, and the template is bundled into (and `prepublishOnly`/`release:ready` run in) that package.
+> `release/stage-package.mjs` stays here and stages either package (`--package ../native-metavr`). @iwer/native,
+> @iwer/native-metavr, @iwer/native-node and @iwer/angle-<platform> are released in lockstep: the public ones are in
+> the changesets `fixed` group, and `pnpm version` runs `scripts/lockstep.mjs --write` for the private ones.
+
 **Nothing here publishes.** @iwer/native is published by IWER's `pnpm release` with the rest of the changesets
 `fixed` group (section 9), after the open-source review in section 6; this file covers what it needs on top: the
 template APK. Every command runs from `immersive-web-emulation-runtime/packages/native/` with Node 24 (or 22.18+) on PATH.
@@ -312,12 +321,13 @@ npm dist-tag ls @iwer/native
 `pnpm release` runs `@iwer/native`'s `release:ready` (`release/prepublish.mjs --check`) before `changeset publish`:
 the template must be there, be a release build whose runtime version is this package's version, and the package
 with it bundled must pass every staged-package check (section 3). When it fails, nothing in the group publishes.
-While `changeset publish` packs @iwer/native, `prepublishOnly` records the template in `packager/templates.json`
+While `changeset publish` packs @iwer/native-metavr, `prepublishOnly` records the template in `packager/templates.json`
 (`"bundled"`, with its sha256 and size) so the tarball carries it, and `postpack` puts the tree's `"bundled": null`
 back. The tree never holds the binary or its checksum. `prepack` does the same for a plain `pnpm pack` (and
 `pnpm build:tgz`) whenever the template is present, and refuses a template from another version. Without one it
 packs a tarball with no template and warns that it must not be published: 2.9.1 went out from such a `pnpm pack`
-with the APK inside but `"bundled": null`, so `iwer-native pack` needed `--template`. Publish only with
+with the APK inside but `"bundled": null`, so `iwer-native pack` needed `--template`. (The hooks moved to
+@iwer/native-metavr with the template.) Publish only with
 `pnpm release` or the tarball `release/build-release.sh --pack` writes.
 
 If something goes wrong after publishing: `npm deprecate @iwer/native@<version> "<reason>"`. Within 72 hours,

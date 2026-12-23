@@ -5,7 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-/** The Node packer/signer for @iwer/native. */
+/** The Node packer/signer for @iwer/native-metavr (the headset APK host of @iwer/native). */
 
 export {
   pack,
@@ -56,5 +56,10 @@ export {
   entryData,
   findEntry,
 } from './zip.ts';
-export { listDist, scanIndexHtml, detectInjection, DistError } from './dist.ts';
+export {
+  listDist,
+  scanIndexHtml,
+  detectInjection,
+  DistError,
+} from '@iwer/native';
 export { buildRuntimeConfig } from './runtime-config.ts';

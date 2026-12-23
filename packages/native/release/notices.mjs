@@ -96,7 +96,13 @@ if (isMain(import.meta.url)) {
   const { values } = parseArgs({
     options: { out: { type: 'string' }, check: { type: 'boolean' } },
   });
-  const file = values.out ?? path.join(PKG, 'THIRD_PARTY_NOTICES.txt');
+  // @iwer/native-metavr ships the same notices: its template APK is built from this package's sources.
+  const files = values.out
+    ? [values.out]
+    : [
+        path.join(PKG, 'THIRD_PARTY_NOTICES.txt'),
+        path.join(PKG, '..', 'native-metavr', 'THIRD_PARTY_NOTICES.txt'),
+      ];
   const { text, missing } = generateNotices();
   if (missing.length) {
     process.stderr.write(
@@ -104,16 +110,19 @@ if (isMain(import.meta.url)) {
     );
     process.exitCode = 1;
   } else if (values.check) {
-    const current = existsSync(file) ? readFileSync(file, 'utf8') : '';
-    if (current !== text) {
-      process.stderr.write(
-        `notices: ${file} is stale; run npm run release:notices\n`,
-      );
-      process.exitCode = 1;
-    } else
-      process.stdout.write(`notices: ${path.basename(file)} is up to date\n`);
+    for (const file of files) {
+      const current = existsSync(file) ? readFileSync(file, 'utf8') : '';
+      if (current !== text) {
+        process.stderr.write(
+          `notices: ${file} is stale; run npm run release:notices\n`,
+        );
+        process.exitCode = 1;
+      } else process.stdout.write(`notices: ${file} is up to date\n`);
+    }
   } else {
-    writeFileSync(file, text);
-    process.stdout.write(`notices: wrote ${file} (${text.length} bytes)\n`);
+    for (const file of files) {
+      writeFileSync(file, text);
+      process.stdout.write(`notices: wrote ${file} (${text.length} bytes)\n`);
+    }
   }
 }

@@ -1,7 +1,7 @@
 {
   "name": "@iwer/native",
   "version": "2.10.0",
-  "description": "EXPERIMENTAL ALPHA, not production ready. Run an unmodified WebXR (IWSDK / three.js) bundle natively on Meta Quest and other Android OpenXR headsets, with no browser: prebuilt runtime template APK, packer/signer, compat checker and CLI. Not every web API is supported yet.",
+  "description": "EXPERIMENTAL ALPHA, not production ready. The shared core of the native WebXR runtimes (run an unmodified WebXR / IWSDK / three.js bundle without a browser): the web platform preludes and runtime module sources every host evaluates, the native config schema and the compat checker. Hosts: @iwer/native-metavr (Meta Quest / Android OpenXR headsets: template APK, packer, iwer-native CLI) and @iwer/native-node (Node). Not every web API is supported yet.",
   "type": "module",
   "main": "lib/src/index.js",
   "types": "lib/src/index.d.ts",
@@ -24,8 +24,6 @@
     "lib/",
     "!lib/**/*.map",
     "!lib/**/*.d.ts.map",
-    "packager/templates.json",
-    "prebuilt/iwer-native-template.apk",
     "compat/data/",
     "web/*/dist/*.min.js",
     "web/glue/dist/glue.NOTICES.txt",
@@ -45,20 +43,18 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "typecheck:all": "pnpm run typecheck && pnpm --filter \"./web/**\" run typecheck",
     "pretest": "pnpm run gen:version",
-    "test": "node --test --test-concurrency=4 --test-reporter=spec \"test/**/*.test.ts\" \"packager/test/**/*.test.ts\" \"compat/test/**/*.test.ts\"",
+    "test": "node --test --test-concurrency=4 --test-reporter=spec \"test/**/*.test.ts\" \"compat/test/**/*.test.ts\"",
     "test:compat": "node --test --test-concurrency=4 --test-reporter=spec \"compat/test/**/*.test.ts\"",
     "test:web": "pnpm run build:web && pnpm --filter \"./web/**\" run test",
     "test:all": "pnpm run test && pnpm run test:web",
     "build:web": "node web/glue/build.mjs && node web/dom/build.mjs && node web/net/build.mjs && node web/storage/build.mjs && node web/image/build.mjs && node web/canvas2d/build.mjs && node web/webgl/build.mjs && node web/audio/build.mjs && node web/xr/build.mjs && node web/workers/build.mjs",
-    "verify": "pnpm run typecheck && pnpm test && pnpm run build && node bin/iwer-native.mjs --help",
+    "verify": "pnpm run typecheck && pnpm test && pnpm run build",
     "release:notices": "node release/notices.mjs",
     "release:check": "node release/notices.mjs --check && node release/verify-third-party.mjs",
     "release:matrix": "node release/support-matrix.ts --write",
     "release:stage": "node release/stage-package.mjs",
-    "prepublishOnly": "pnpm run build && node release/prepublish.mjs",
-    "release:ready": "node release/prepublish.mjs --check",
-    "prepack": "node release/prepublish.mjs --pack",
-    "postpack": "node release/prepublish.mjs --restore"
+    "prepublishOnly": "pnpm run build",
+    "release:ready": "node release/stage-package.mjs"
   },
   "engines": {
     "node": ">=20.19.0 <21.0.0-0 || >=22.12.0 <23.0.0-0 || >=24.0.0"

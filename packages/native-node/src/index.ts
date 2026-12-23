@@ -14,7 +14,6 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isMainThread } from 'node:worker_threads';
-import { preludeManifest } from '@iwer/native/preludes';
 import { vcRuntimeLoadError } from './vc-runtime.ts';
 
 export {
@@ -35,6 +34,22 @@ export const SUPPORTED_PLATFORMS = [
   'win32-x64',
   'darwin-arm64',
 ] as const;
+
+const require = createRequire(import.meta.url);
+
+/** @iwer/native's preludes, loaded on use: an older version has no such export, and that must not fail the import. */
+const preludesModule = () =>
+  require('@iwer/native/preludes') as typeof import('@iwer/native/preludes');
+
+/** The version of the installed @iwer/native, or null without one. */
+function installedCoreVersion(): string | null {
+  try {
+    return (require('@iwer/native/package.json') as { version: string })
+      .version;
+  } catch {
+    return null;
+  }
+}
 
 /** Override the addon file (a local build): the path of an `iwn_native.node`. */
 export const ADDON_PATH_ENV = 'IWER_NATIVE_NODE_ADDON';
@@ -92,6 +107,35 @@ function packageRoot(): string {
   }
 }
 
+/**
+ * The @iwer/native version this package is built against: its own. @iwer/native, @iwer/native-node and
+ * @iwer/native-metavr are released in lockstep (one version; scripts/lockstep.mjs at the IWER root), and both
+ * package.json versions move together when a set re-packs them.
+ */
+export function builtAgainstVersion(root = packageRoot()): string {
+  return (
+    JSON.parse(readFileSync(path.join(root, 'package.json'), 'utf8')) as {
+      version: string;
+    }
+  ).version;
+}
+
+/**
+ * Why the installed @iwer/native (its preludes) cannot run with this addon, or null. The preludes call the addon's
+ * natives, and the two change together, so only the version this package was built against is accepted.
+ */
+export function preludesVersionProblem(
+  installed: string | null,
+  builtAgainst: string,
+): string | null {
+  if (installed === builtAgainst) return null;
+  return (
+    `@iwer/native-node ${builtAgainst} needs @iwer/native ${builtAgainst} (the preludes it was built against), ` +
+    `but ${installed ? `@iwer/native ${installed}` : 'no @iwer/native'} is installed: install the same version of both ` +
+    `(they are released in lockstep: npm install @iwer/native@${builtAgainst} @iwer/native-node@${builtAgainst})`
+  );
+}
+
 /** `prebuilds/<platform>-<arch>/node-<abi>/iwn_native.node`, the layout scripts/build.mjs writes. */
 export function prebuiltAddonPath(root = packageRoot()): string {
   return path.join(
@@ -110,6 +154,11 @@ export function nativeSupport(): {
   addonPath?: string;
   angleDir?: string;
 } {
+  const versionProblem = preludesVersionProblem(
+    installedCoreVersion(),
+    builtAgainstVersion(),
+  );
+  if (versionProblem) return { supported: false, reason: versionProblem };
   const platform = `${process.platform}-${process.arch}`;
   if (!(SUPPORTED_PLATFORMS as readonly string[]).includes(platform)) {
     return {
@@ -320,7 +369,7 @@ export function loadAddon(): NativeAddon {
 export function resolveNativeArtifacts(): NativeArtifacts {
   const support = nativeSupport();
   if (!support.supported) throw new Error(support.reason);
-  const preludes = preludeManifest();
+  const preludes = preludesModule().preludeManifest();
   const addon = loadAddon();
   return {
     addonPath: support.addonPath!,

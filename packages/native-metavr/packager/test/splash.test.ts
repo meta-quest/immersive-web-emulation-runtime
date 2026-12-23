@@ -33,9 +33,9 @@ import {
 import { scratchDir } from './helpers.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-/** The font every template ships (runtime/canvas2d, C2D-9). */
+/** The font every template ships (@iwer/native runtime/canvas2d, C2D-9). */
 const ROBOTO_BOLD = readFileSync(
-  path.join(here, '../../runtime/canvas2d/fonts/Roboto-Bold.ttf'),
+  path.join(here, '../../../native/runtime/canvas2d/fonts/Roboto-Bold.ttf'),
 );
 const font = parseTrueType(ROBOTO_BOLD);
 const scratch = scratchDir('splash');

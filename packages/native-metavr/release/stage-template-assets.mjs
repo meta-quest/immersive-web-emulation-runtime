@@ -26,7 +26,8 @@ import {
 } from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
-import { isMain, PKG } from './lib.mjs';
+// PKG: @iwer/native, which owns the preludes, their order (release/template-assets.json) and the notices.
+import { isMain, PKG } from '../../native/release/lib.mjs';
 
 export function stageTemplateAssets({ out, snapshot, root = PKG }) {
   const spec = JSON.parse(

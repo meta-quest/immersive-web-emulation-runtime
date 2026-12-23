@@ -176,9 +176,9 @@ export function openBundledTemplate(
   if (got !== bundled.sha256.toLowerCase())
     throw new TemplateError(
       [
-        `the template bundled with @iwer/native (${file}) does not match its checksum`,
+        `the template bundled with @iwer/native-metavr (${file}) does not match its checksum`,
         `(expected ${bundled.sha256}, got ${got}). The package is damaged or was modified:`,
-        'reinstall it (npm install @iwer/native), or pass --template <apk>.',
+        'reinstall it (npm install @iwer/native-metavr), or pass --template <apk>.',
       ].join('\n'),
     );
   return openTemplate(file, buffer, 'bundled');
@@ -241,7 +241,7 @@ export function openTemplate(
     // build-apk.mjs output before it writes one): usable, without icons.
     if (!zip.entries.some((e) => e.name.startsWith('lib/')))
       throw new TemplateError(
-        `template ${file} has no ${TEMPLATE_META_ENTRY} and no native libraries; is it an @iwer/native template APK?`,
+        `template ${file} has no ${TEMPLATE_META_ENTRY} and no native libraries; is it an @iwer/native-metavr template APK?`,
       );
     meta = {
       format: TEMPLATE_FORMAT,
@@ -297,8 +297,8 @@ export async function resolveTemplate(
   if (listed)
     throw new TemplateError(
       [
-        `the template bundled with @iwer/native is missing (${path.join(root, listed.file)}).`,
-        'The package is incomplete: reinstall it (npm install @iwer/native), or pass --template <apk>.',
+        `the template bundled with @iwer/native-metavr is missing (${path.join(root, listed.file)}).`,
+        'The package is incomplete: reinstall it (npm install @iwer/native-metavr), or pass --template <apk>.',
       ].join('\n'),
     );
   const pinned = readPinnedTemplate(root);
@@ -314,7 +314,7 @@ export async function resolveTemplate(
   throw new TemplateError(
     [
       'no template APK available.',
-      'This @iwer/native build pins no template download yet (packager/templates.json), and no template was',
+      'This @iwer/native-metavr build pins no template download yet (packager/templates.json), and no template was',
       `built in this checkout (${local}). Either pass --template <apk> (or set IWER_NATIVE_TEMPLATE),`,
       'or build one: node packager/template/build-template.mjs (needs the Android SDK/NDK; CI only).',
     ].join('\n'),

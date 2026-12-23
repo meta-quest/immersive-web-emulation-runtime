@@ -273,7 +273,7 @@ bundles `web/xr/src/geometry.ts` (our own `DOMPoint`/`DOMPointReadOnly`).
 Build/test only (not shipped): esbuild 0.28.2 (MIT, from web/glue's devDependencies) bundles it; TypeScript 6.0.3
 (Apache-2.0, the package's) type-checks it.
 
-## packager: Node packer/signer, shipped in `lib/packager/`
+## packager: Node packer/signer, shipped in `@iwer/native-metavr`'s `lib/packager/`
 
 No third-party code. ZIP, Android binary XML, PNG, ASN.1/DER, X.509, PKCS#12 and APK Signature
 Scheme v2/v3 are implemented from public specifications: PKWARE APPNOTE (ZIP), AOSP `ResourceTypes.h`

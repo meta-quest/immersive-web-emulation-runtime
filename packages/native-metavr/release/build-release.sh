@@ -4,7 +4,9 @@
 # This source code is licensed under the MIT license found in the
 # LICENSE file in the root directory of this source tree.
 #
-# CI-reproducible release build of @iwer/native: template APK + npm package.
+# CI-reproducible release build of the headset runtime: the template APK, built from @iwer/native's runtime and web
+# sources (../native), and the npm packages @iwer/native (shared core, no APK) and @iwer/native-metavr (this
+# package: the template APK, packer and CLI).
 # Builds, checks and stages; never publishes (publishing is a separate, manual step: RELEASE.md).
 #
 #   release/build-release.sh [--skip-native] [--skip-web] [--pack]
@@ -21,10 +23,12 @@
 #      every compiled source in compile_commands.json must belong to a recorded component)
 #   5. template: release/stage-template-assets.mjs + packager/template/build-template.mjs (unsigned, PKG-1/PKG-3);
 #      zipalign -c -P 16 4 + readelf 16 KB LOAD alignment (PKG-3)
-#   6. package: pnpm run build, tests, release/stage-package.mjs --template <apk> (npm pack --dry-run, size report;
-#      --pack writes the tarball)
+#   6. packages: pnpm run build and tests in ../native and here; ../native/release/stage-package.mjs stages
+#      @iwer/native (into $OUT/native) and this package with --template <apk> (npm pack --dry-run, size report;
+#      --pack writes the tarballs)
 # Outputs in $OUT (default release/out): template/iwer-native-template.apk, template-info.json, symbols/*.so
-# (unstripped), package/ (the staged npm package), pack-dry-run.json, size-report.md, build-info.json.
+# (unstripped), package/ (the staged @iwer/native-metavr), native/package/ (the staged @iwer/native),
+# pack-dry-run.json, size-report.md, build-info.json.
 #
 # Inputs (environment; all required except the last six):
 #   ANDROID_HOME      Android SDK with build-tools/35.0.0 and platforms/android-34 (dl.google.com
@@ -45,8 +49,10 @@
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PKG="$(cd "$HERE/.." && pwd)"
-OUT="${OUT:-$PKG/release/out}"
+# METAVR: this package (template, packer). PKG: @iwer/native, whose runtime and web sources the template is built from.
+METAVR="$(cd "$HERE/.." && pwd)"
+PKG="$(cd "$METAVR/../native" && pwd)"
+OUT="${OUT:-$METAVR/release/out}"
 JOBS="${JOBS:-8}"
 SKIP_NATIVE=0 SKIP_WEB=0 PACK=""
 for a in "$@"; do
@@ -137,11 +143,11 @@ iwer_version() {
 source_build_id() {
   local head; head="$(git -C "$PKG" rev-parse --short=12 HEAD 2>/dev/null)" || { echo "nogit"; return; }
   local dirty
-  dirty="$( { for d in "$PKG" "$IWER_DIR"; do
+  dirty="$( { for d in "$PKG" "$METAVR" "$IWER_DIR"; do
       git -C "$d" diff HEAD --binary -- . 2>/dev/null
       git -C "$d" ls-files -o --exclude-standard -z -- . 2>/dev/null | (cd "$d" && xargs -0 -r sha256sum)
     done; } | sha256sum | cut -c1-12)"
-  if [ -n "$(git -C "$PKG" status --porcelain -- . "$IWER_DIR" 2>/dev/null)" ]; then echo "$head-dirty-$dirty"; else echo "$head"; fi
+  if [ -n "$(git -C "$PKG" status --porcelain -- . "$METAVR" "$IWER_DIR" 2>/dev/null)" ]; then echo "$head-dirty-$dirty"; else echo "$head"; fi
 }
 export IWN_BUILD_ID="${IWN_BUILD_ID:-$(source_build_id)}"
 echo "  build id $IWN_BUILD_ID"
@@ -201,8 +207,8 @@ node "$PKG/release/notices.mjs" --check || die "THIRD_PARTY_NOTICES.txt is stale
 
 # --- 5. template APK -----------------------------------------------------------------------------------------
 log "template APK"
-node "$PKG/release/stage-template-assets.mjs" --out "$OUT/template-assets" --snapshot "$IWN_V8_DIR/snapshot_blob.bin"
-node "$PKG/packager/template/build-template.mjs" --out "$OUT/template" "${LIB_ARGS[@]}" \
+node "$METAVR/release/stage-template-assets.mjs" --out "$OUT/template-assets" --snapshot "$IWN_V8_DIR/snapshot_blob.bin"
+node "$METAVR/packager/template/build-template.mjs" --out "$OUT/template" "${LIB_ARGS[@]}" \
   --lib-name iwernative --assets "$OUT/template-assets" --runtime-version "$VERSION" --native-build release
 APK="$OUT/template/iwer-native-template.apk"
 "$ANDROID_HOME/build-tools/35.0.0/zipalign" -c -P 16 4 "$APK" || die "zipalign -c -P 16 4 failed (PKG-3)"
@@ -213,11 +219,15 @@ done
 node "$PKG/release/verify-third-party.mjs" --apk "$APK" --build "$BUILD" || die "third-party verification failed"
 
 # --- 6. npm package ------------------------------------------------------------------------------------------
-log "npm package"
+log "npm packages"
 workspace_deps
-(cd "$PKG" && $PNPM run --silent build && $PNPM test --silent >"$OUT/test.log" 2>&1) || { tail -30 "$OUT/test.log"; die "build/tests failed"; }
+: >"$OUT/test.log"
+for dir in "$PKG" "$METAVR"; do
+  (cd "$dir" && $PNPM run --silent build && $PNPM test --silent >>"$OUT/test.log" 2>&1) || { tail -30 "$OUT/test.log"; die "build/tests failed in $dir"; }
+done
 node "$PKG/release/support-matrix.ts" --check || die "README support matrix is stale: node release/support-matrix.ts --write"
-node "$PKG/release/stage-package.mjs" --template "$APK" --out "$OUT" $PACK
+node "$PKG/release/stage-package.mjs" --package "$PKG" --out "$OUT/native" $PACK
+node "$PKG/release/stage-package.mjs" --package "$METAVR" --template "$APK" --out "$OUT" $PACK
 
 node -e '
 const fs = require("fs"), path = require("path");

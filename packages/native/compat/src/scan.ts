@@ -25,7 +25,7 @@ import {
   statSync,
 } from 'node:fs';
 import path from 'node:path';
-import { detectInjection } from '../../packager/src/dist.ts';
+import { detectInjection } from './dist.ts';
 import { CROSS_ORIGIN_NAVIGATION } from './providers.ts';
 
 export interface ScanSignal {

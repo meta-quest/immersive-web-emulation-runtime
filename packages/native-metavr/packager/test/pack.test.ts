@@ -12,11 +12,11 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import path from 'node:path';
 import { after, before, describe, test } from 'node:test';
-import { resolveNativeTarget } from '../../src/config/resolve.ts';
-import type { ResolvedNativeTarget } from '../../src/config/types.ts';
+import { resolveNativeTarget } from '@iwer/native';
+import type { ResolvedNativeTarget } from '@iwer/native';
 import { verifyApk } from '../src/apk-sign.ts';
 import { attrString, decodeAxml, element, encodeAxml } from '../src/axml.ts';
-import { scanIndexHtml } from '../src/dist.ts';
+import { scanIndexHtml } from '@iwer/native';
 import { summarizeManifest } from '../src/manifest.ts';
 import { formatPackReport, pack, type PackInput } from '../src/pack.ts';
 import { decodePng, encodePng, placeholderIcon } from '../src/png.ts';
@@ -247,7 +247,7 @@ describe('launch splash and loading screen (native.splash)', () => {
   const ROBOTO = readFileSync(
     path.join(
       path.dirname(new URL(import.meta.url).pathname),
-      '../../runtime/canvas2d/fonts/Roboto-Bold.ttf',
+      '../../../native/runtime/canvas2d/fonts/Roboto-Bold.ttf',
     ),
   );
   const unpack = (file: string) => {
