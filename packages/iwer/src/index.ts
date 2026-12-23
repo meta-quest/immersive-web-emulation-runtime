@@ -90,6 +90,10 @@ export type {
   LookAtResult,
   AnimateToParams,
   AnimateToResult,
+  AnimateToMove,
+  AnimateToMovesResult,
+  PositionInput,
+  RotateInput,
   SetInputModeParams,
   SetInputModeResult,
   SetConnectedParams,
@@ -111,6 +115,7 @@ export type {
   TargetIntent,
   ResolvedTarget,
   TargetResolver,
+  TargetResolveContext,
   TimedInput,
   SequenceStep,
   RunSequenceParams,
@@ -137,6 +142,7 @@ export type {
   SetDeviceStateResult,
   Easing,
   NamedDirection,
+  RemoteControlOptions,
 } from './remote/index.js';
 
 // Control Types

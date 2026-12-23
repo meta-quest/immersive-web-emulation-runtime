@@ -90,6 +90,7 @@ const anchor: Schema = str;
 
 const poseDevice = oneOf(
   'headset',
+  'head',
   'controller-left',
   'controller-right',
   'hand-left',
@@ -110,6 +111,38 @@ const selectDevice = oneOf(
   'hand-right',
 );
 const controller = oneOf('controller-left', 'controller-right');
+
+/** XR-origin metres, or a target name the page's target resolver knows. */
+const positionInput: Schema = { anyOf: [vec3, str] };
+/** animate_to: a relative turn about an axis in the device's own frame. */
+const rotate: Schema = obj(
+  { axis: { anyOf: [oneOf('x', 'y', 'z'), tuple3] }, degrees: num },
+  ['axis', 'degrees'],
+);
+/** animate_to: set_gamepad_state button writes, applied as the motion ends. */
+const endButtons: Schema = {
+  type: 'array',
+  items: obj(
+    {
+      index: { type: 'integer', minimum: 0, maximum: 5 },
+      value: unit,
+      touched: bool,
+    },
+    ['index', 'value'],
+  ),
+  minItems: 1,
+};
+const animateMove: Schema = obj(
+  {
+    device: poseDevice,
+    position: positionInput,
+    orientation: placementOrientation,
+    rotate,
+    anchor,
+    buttons: endButtons,
+  },
+  ['device'],
+);
 const hand = oneOf('hand-left', 'hand-right');
 const microgesture = oneOf(
   'swipe-left',
@@ -210,27 +243,28 @@ export const REMOTE_METHOD_SCHEMAS: Readonly<Record<string, Schema>> = {
   set_transform: obj(
     {
       device: poseDevice,
-      position: vec3,
+      position: positionInput,
       orientation: placementOrientation,
       anchor,
     },
     ['device'],
   ),
-  look_at: loose({ device: poseDevice, target: vec3, moveToDistance: num }, [
-    'device',
-    'target',
-  ]),
-  animate_to: obj(
-    {
-      device: poseDevice,
-      position: vec3,
-      orientation: placementOrientation,
-      duration: positive,
-      easing,
-      anchor,
-    },
-    ['device'],
+  look_at: loose(
+    { device: poseDevice, target: positionInput, moveToDistance: num },
+    ['device', 'target'],
   ),
+  // `device` or `moves` (not both); IWER checks that at dispatch.
+  animate_to: obj({
+    device: poseDevice,
+    position: positionInput,
+    orientation: placementOrientation,
+    rotate,
+    duration: positive,
+    easing,
+    anchor,
+    buttons: endButtons,
+    moves: { type: 'array', items: animateMove, minItems: 1 },
+  }),
   set_input_mode: loose({ mode: oneOf('controller', 'hand') }, ['mode']),
   set_connected: loose({ device: connectedDevice, connected: bool }, [
     'device',

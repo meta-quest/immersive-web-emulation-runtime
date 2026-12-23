@@ -20,8 +20,8 @@ export * from './XRDeviceBase.js';
 
 /** Everything the full entry offers on top of the shared device model. */
 const EMULATOR_EXTENSIONS: XRDeviceExtensions = {
-  createRemoteControl: (device) =>
-    new RemoteControlInterface(device as XRDevice),
+  createRemoteControl: (device, options) =>
+    new RemoteControlInterface(device as XRDevice, options),
   createActionPlayer: (refSpace, recording, ipd, options) =>
     new ActionPlayer(refSpace, recording, ipd, options),
   installLayersPolyfill: () => {

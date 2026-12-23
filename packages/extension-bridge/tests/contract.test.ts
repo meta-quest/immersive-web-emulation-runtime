@@ -788,6 +788,58 @@ describe('IWER method catalog (iwer/lib/remote/catalog.js)', () => {
       { device: 'hand-left', steps: [{ microgesture: 'wave' }] },
       false,
     ],
+    // iwer 2.11: target names as positions, rotate, buttons, moves.
+    [
+      'xr_animate_to',
+      {
+        device: 'head',
+        position: 'ball',
+        rotate: { axis: 'z', degrees: 270 },
+      },
+      true,
+    ],
+    [
+      'xr_animate_to',
+      {
+        device: 'controller-right',
+        position: { x: 0.1, y: 1.5, z: -0.9 },
+        duration: 0.2,
+        buttons: [{ index: 1, value: 0 }],
+      },
+      true,
+    ],
+    [
+      'xr_animate_to',
+      {
+        moves: [
+          { device: 'hand-left', position: 'ball' },
+          {
+            device: 'hand-right',
+            rotate: { axis: [0, 0, 1], degrees: -120 },
+            buttons: [{ index: 0, value: 1, touched: true }],
+          },
+        ],
+        duration: 0.5,
+        easing: 'minimum-jerk',
+      },
+      true,
+    ],
+    [
+      'xr_animate_to',
+      { device: 'controller-right', buttons: [{ index: 6, value: 0 }] },
+      false,
+    ],
+    ['xr_animate_to', { device: 'controller-right', buttons: [] }, false],
+    [
+      'xr_animate_to',
+      { device: 'headset', rotate: { axis: 'w', degrees: 90 } },
+      false,
+    ],
+    ['xr_animate_to', { device: 'headset', rotate: { axis: 'x' } }, false],
+    ['xr_animate_to', { moves: [{ device: 'hand-left', duration: 1 }] }, false],
+    ['xr_animate_to', { moves: [{ position: 'ball' }] }, false],
+    ['xr_look_at', { device: 'headset', target: 'ball' }, true],
+    ['xr_set_transform', { device: 'controller-left', position: 'ball' }, true],
     ['xr_cancel_sequence', {}, true],
     ['xr_cancel_sequence', { now: true }, false],
     ['xr_list_targets', {}, true],

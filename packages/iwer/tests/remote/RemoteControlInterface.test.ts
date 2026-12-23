@@ -1438,6 +1438,61 @@ describe('RemoteControlInterface', () => {
         expect(result.state.controllers.left?.connected).toBe(false);
         expect(result.state.controllers.right?.connected).toBe(false);
       });
+
+      test.each([
+        ['an unknown hand pose', { hands: { right: { poseId: 'no-such' } } }],
+        [
+          'a bad controller position',
+          { controllers: { right: { position: { x: 'a', y: 0, z: 0 } } } },
+        ],
+        ['a pinch out of range', { hands: { left: { pinchValue: 2 } } }],
+        ['a bad fov', { fov: 'wide' }],
+        ['a bad input mode', { inputMode: 'feet' }],
+      ])('refuses %s before changing anything', async (_what, bad) => {
+        device.position.set(1, 2, 3);
+        device.controllers.left!.connected = true;
+        device.primaryInputMode = 'controller';
+        const fovy = device.fovy;
+        const promise = remote.dispatch('set_device_state', {
+          state: {
+            headset: { position: { x: 9, y: 9, z: 9 } },
+            controllers: { left: { connected: false } },
+            stereoEnabled: true,
+            ...bad,
+          },
+        });
+        remote.update(16.67);
+        await expect(promise).rejects.toThrow();
+        expect(device.position.x).toBe(1);
+        expect(device.controllers.left!.connected).toBe(true);
+        expect(device.stereoEnabled).toBe(false);
+        expect(device.fovy).toBe(fovy);
+        expect(device.primaryInputMode).toBe('controller');
+      });
+    });
+  });
+
+  describe('a refused command changes nothing', () => {
+    test('accept_session and end_session without a session do not capture', async () => {
+      await expect(remote.dispatch('accept_session', {})).rejects.toThrow();
+      await expect(remote.dispatch('end_session', {})).rejects.toThrow();
+      expect(remote.isCaptured).toBe(false);
+      expect(device.controlMode).toBe('manual');
+    });
+
+    test('look_at with a non-finite moveToDistance is refused before the pose or pin changes', async () => {
+      mockActiveSession();
+      device.position.set(0, 1.6, 0);
+      const promise = remote.dispatch('look_at', {
+        device: 'headset',
+        target: { x: 0, y: 1.6, z: -5 },
+        moveToDistance: 'near',
+      });
+      remote.update(16.67);
+      await expect(promise).rejects.toThrow(
+        'moveToDistance must be a finite number',
+      );
+      expect(device.position.z).toBe(0);
     });
   });
 

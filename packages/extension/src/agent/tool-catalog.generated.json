@@ -40,7 +40,7 @@
     {
       "name": "xr_animate_to",
       "title": "Animate device pose",
-      "description": "Animate a device to a target position and/or orientation (XR-origin) over `duration` seconds (default 0.5), from where it is when the animation starts. Gaze accepts orientation only. Hands take `anchor` and hand directions as in xr_set_transform. easing \"minimum-jerk\" moves like a person (default \"linear\"). For multi-step hand interactions (press, grab, carry, gestures) prefer xr_run_sequence. Requires an active, rendering session.",
+      "description": "Animate a device to a target position and/or orientation (XR-origin) over `duration` seconds (default 0.5), from where it is when the animation starts. Gaze accepts orientation only. Hands take `anchor` and hand directions as in xr_set_transform. easing \"minimum-jerk\" moves like a person (default \"linear\"). `rotate` turns relative to the start about an axis of the device itself; `buttons` (controllers) apply in the last frame of the motion; `moves` moves several devices together. For multi-step hand interactions (press, grab, carry, gestures) prefer xr_run_sequence. Requires an active, rendering session.",
       "readOnly": false
     },
     {

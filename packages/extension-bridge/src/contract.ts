@@ -21,6 +21,7 @@ export const CATALOG_VERSION = 5;
 const poseDeviceEnum = z
   .enum([
     'headset',
+    'head',
     'controller-left',
     'controller-right',
     'hand-left',
@@ -28,7 +29,7 @@ const poseDeviceEnum = z
     'gaze',
   ])
   .describe(
-    'Tracked device id. Aliases like "right"/"left-hand" are also accepted.',
+    'Tracked device id ("head" is "headset"). Aliases like "right"/"left-hand" are also accepted.',
   );
 
 const connectedInputDeviceEnum = z
@@ -210,6 +211,40 @@ const handAnchor = z
 const easing = z
   .enum(['linear', 'minimum-jerk'])
   .describe('Time curve; minimum-jerk starts and stops like a human reach.');
+
+const positionInput = z
+  .union([vec3, z.string()])
+  .describe(
+    'A position in metres (XR-origin), or a target name from xr_list_targets (the centre of its box; animate_to follows it while it moves).',
+  );
+
+const rotate = z
+  .object({
+    axis: z.union([
+      z.enum(['x', 'y', 'z']),
+      z.tuple([z.number(), z.number(), z.number()]),
+    ]),
+    degrees: z.number(),
+  })
+  .strict()
+  .describe(
+    "Turn relative to the orientation at the start, about an axis in the device's own frame; right-handed (positive is counter-clockwise looking from the axis tip). Any angle: 360 is a full turn. Not with orientation.",
+  );
+
+const endButtons = z
+  .array(
+    z
+      .object({
+        index: z.number().int().min(0).max(5),
+        value: z.number().min(0).max(1),
+        touched: z.boolean().optional(),
+      })
+      .strict(),
+  )
+  .min(1)
+  .describe(
+    'Controllers: xr_set_gamepad_state button writes applied in the frame the motion ends (0 trigger, 1 squeeze, 2 thumbstick, 3 A/X, 4 B/Y, 5 thumbrest).',
+  );
 
 const inputState = z
   .object({
@@ -483,7 +518,7 @@ export const TOOLS: readonly ToolDef[] = [
     strictInput: true,
     inputShape: {
       device: poseDeviceEnum,
-      position: vec3.optional(),
+      position: positionInput.optional(),
       orientation: placementOrientation.optional(),
       anchor: handAnchor.optional(),
     },
@@ -497,7 +532,7 @@ export const TOOLS: readonly ToolDef[] = [
     readOnlyHint: false,
     inputShape: {
       device: poseDeviceEnum,
-      target: vec3,
+      target: positionInput,
       moveToDistance: z.number().optional(),
     },
   },
@@ -506,16 +541,36 @@ export const TOOLS: readonly ToolDef[] = [
     wsMethod: 'animate_to',
     title: 'Animate device pose',
     description:
-      'Animate a device to a target position and/or orientation (XR-origin) over `duration` seconds (default 0.5), from where it is when the animation starts. Gaze accepts orientation only. Hands take `anchor` and hand directions as in xr_set_transform. easing "minimum-jerk" moves like a person (default "linear"). For multi-step hand interactions (press, grab, carry, gestures) prefer xr_run_sequence. Requires an active, rendering session.',
+      'Animate a device to a target position and/or orientation (XR-origin) over `duration` seconds (default 0.5), from where it is when the animation starts. Gaze accepts orientation only. Hands take `anchor` and hand directions as in xr_set_transform. easing "minimum-jerk" moves like a person (default "linear"). `rotate` turns relative to the start about an axis of the device itself; `buttons` (controllers) apply in the last frame of the motion; `moves` moves several devices together. For multi-step hand interactions (press, grab, carry, gestures) prefer xr_run_sequence. Requires an active, rendering session.',
     readOnlyHint: false,
     strictInput: true,
     inputShape: {
-      device: poseDeviceEnum,
-      position: vec3.optional(),
+      device: poseDeviceEnum.optional(),
+      position: positionInput.optional(),
       orientation: placementOrientation.optional(),
+      rotate: rotate.optional(),
       duration: z.number().positive().optional(),
       easing: easing.optional(),
       anchor: handAnchor.optional(),
+      buttons: endButtons.optional(),
+      moves: z
+        .array(
+          z
+            .object({
+              device: poseDeviceEnum,
+              position: positionInput.optional(),
+              orientation: placementOrientation.optional(),
+              rotate: rotate.optional(),
+              anchor: handAnchor.optional(),
+              buttons: endButtons.optional(),
+            })
+            .strict(),
+        )
+        .min(1)
+        .optional()
+        .describe(
+          'Several devices in one motion, in lock-step (shared duration and easing), one entry per device. Not with device.',
+        ),
     },
   },
   // --- Input ---

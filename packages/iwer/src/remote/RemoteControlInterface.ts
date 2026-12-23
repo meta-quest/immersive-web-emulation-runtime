@@ -40,6 +40,7 @@ import {
   SEQUENCE_BUDGET_S,
   SequenceHost,
   SequenceRunner,
+  lookUpTarget,
   planSequence,
 } from './sequence.js';
 import {
@@ -68,6 +69,11 @@ import type {
   LookAtResult,
   AnimateToParams,
   AnimateToResult,
+  AnimateToMove,
+  AnimateToMovesResult,
+  ControllerId,
+  GamepadButtonInput,
+  PositionInput,
   SetInputModeParams,
   SetInputModeResult,
   SetConnectedParams,
@@ -221,6 +227,7 @@ function slerpQuat(a: Quat, b: Quat, t: number): Quat {
  * "controllers.right", etc. in addition to the canonical names.
  */
 const DEVICE_ID_ALIASES: Record<string, string> = {
+  head: 'headset',
   right: 'controller-right',
   left: 'controller-left',
   'right-controller': 'controller-right',
@@ -260,6 +267,144 @@ function requireSelectableDeviceId(value: unknown): SelectableDeviceId {
     default:
       throw new Error(`Unsupported select device: ${String(value)}`);
   }
+}
+
+/** Device ids that have a pose (animate_to `moves[].device`). */
+const POSE_DEVICE_IDS: readonly string[] = [
+  'headset',
+  'controller-left',
+  'controller-right',
+  'hand-left',
+  'hand-right',
+  'gaze',
+];
+
+/** Gamepad buttons by set_gamepad_state index, per controller side. */
+const controllerButtonNames = (hand: 'left' | 'right') => [
+  'trigger',
+  'squeeze',
+  'thumbstick',
+  hand === 'left' ? 'x-button' : 'a-button',
+  hand === 'left' ? 'y-button' : 'b-button',
+  'thumbrest',
+];
+
+/** The keys an animate_to move takes. */
+const MOVE_KEYS = [
+  'device',
+  'position',
+  'orientation',
+  'rotate',
+  'anchor',
+  'buttons',
+] as const;
+
+/** Default for RemoteControlOptions.releaseTimeoutMs. */
+const DEFAULT_RELEASE_TIMEOUT_MS = 30000;
+/** setTimeout's limit: a longer delay fires at once. */
+const MAX_TIMER_MS = 2147483647;
+
+const AXES: Record<string, [number, number, number]> = {
+  x: [1, 0, 0],
+  y: [0, 1, 0],
+  z: [0, 0, 1],
+};
+
+/**
+ * Parses animate_to's `rotate`: a unit axis in the device's own frame and the
+ * angle in radians (any magnitude).
+ */
+function parseRotate(value: unknown): { axis: vec3; radians: number } {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new Error(
+      `rotate must be {axis, degrees} (got ${JSON.stringify(value)}).`,
+    );
+  }
+  const input = value as { axis?: unknown; degrees?: unknown };
+  const extra = Object.keys(input).filter(
+    (key) => key !== 'axis' && key !== 'degrees',
+  );
+  if (extra.length > 0) {
+    throw new Error(
+      `Unknown rotate keys: ${extra.join(', ')}. rotate takes axis and degrees.`,
+    );
+  }
+  if (!isFiniteNumber(input.degrees)) {
+    throw new Error(
+      `rotate.degrees must be a finite number (got ${JSON.stringify(input.degrees)}).`,
+    );
+  }
+  let axis: vec3;
+  if (
+    typeof input.axis === 'string' &&
+    Object.prototype.hasOwnProperty.call(AXES, input.axis)
+  ) {
+    axis = vec3.fromValues(...AXES[input.axis]);
+  } else if (
+    Array.isArray(input.axis) &&
+    input.axis.length === 3 &&
+    input.axis.every(isFiniteNumber)
+  ) {
+    axis = vec3.fromValues(input.axis[0], input.axis[1], input.axis[2]);
+    if (vec3.length(axis) < 1e-9) {
+      throw new Error('rotate.axis must not be a zero vector.');
+    }
+    vec3.normalize(axis, axis);
+  } else {
+    throw new Error(
+      `rotate.axis must be "x", "y", "z" or [x, y, z] (got ${JSON.stringify(input.axis)}).`,
+    );
+  }
+  return { axis, radians: (input.degrees * Math.PI) / 180 };
+}
+
+/**
+ * Validates set_gamepad_state-style button writes for animate_to: only a
+ * controller has them.
+ */
+function requireButtons(
+  value: unknown,
+  deviceId: string,
+): GamepadButtonInput[] {
+  if (deviceId !== 'controller-left' && deviceId !== 'controller-right') {
+    throw new Error(
+      `buttons are a controller's gamepad buttons; '${deviceId}' has none. Use controller-left or controller-right (hands pinch with set_select_value or run_sequence).`,
+    );
+  }
+  if (!Array.isArray(value) || value.length === 0) {
+    throw new Error(
+      'buttons must be a non-empty array of {index, value}, as in set_gamepad_state.',
+    );
+  }
+  return value.map((button, i) => {
+    const what = `buttons[${i}]`;
+    if (!button || typeof button !== 'object' || Array.isArray(button)) {
+      throw new Error(`${what} must be {index, value, touched?}.`);
+    }
+    const b = button as Record<string, unknown>;
+    const extra = Object.keys(b).filter(
+      (key) => !['index', 'value', 'touched'].includes(key),
+    );
+    if (extra.length > 0) {
+      throw new Error(`Unknown ${what} keys: ${extra.join(', ')}.`);
+    }
+    if (
+      !Number.isInteger(b.index) ||
+      (b.index as number) < 0 ||
+      (b.index as number) > 5
+    ) {
+      throw new Error(
+        `${what}.index must be 0-5 (0 trigger, 1 squeeze, 2 thumbstick, 3 A/X, 4 B/Y, 5 thumbrest).`,
+      );
+    }
+    if (!isFiniteNumber(b.value) || b.value < 0 || b.value > 1) {
+      throw new Error(`${what}.value must be within [0, 1].`);
+    }
+    if (b.touched !== undefined && typeof b.touched !== 'boolean') {
+      throw new Error(`${what}.touched must be a boolean.`);
+    }
+    return b as unknown as GamepadButtonInput;
+  });
 }
 
 const gazeWorldOrientation = quat.create();
@@ -312,6 +457,19 @@ function validateAndNormalizeQuat(q: Quat): Quat {
   return { x: q.x / len, y: q.y / len, z: q.z / len, w: q.w / len };
 }
 
+/** Options for {@link RemoteControlInterface} (from `XRDeviceOptions`). */
+export interface RemoteControlOptions {
+  /**
+   * How long, in milliseconds, the device stays captured once nothing is
+   * queued or running before control goes back to manual (default 30000, at
+   * most 2147483647, a timer's limit).
+   * `null` never releases on a timer: the device stays captured until
+   * `forceRelease()`. For hosts that own time, where wall-clock idle means
+   * nothing.
+   */
+  releaseTimeoutMs?: number | null;
+}
+
 /**
  * RemoteControlInterface provides frame-synchronized programmatic control of an XRDevice.
  *
@@ -321,7 +479,8 @@ function validateAndNormalizeQuat(q: Quat): Quat {
  * Key features:
  * - Frame-synchronized execution: Commands are queued and processed during frame update
  * - Duration-based actions: Smooth animations via lerp over multiple frames
- * - Automatic capture/release: Captures device on first command, releases 30s after queue empties
+ * - Automatic capture/release: Captures device on first command, releases 30s
+ *   (`releaseTimeoutMs`) after queue empties
  * - Unified device identifiers: 'headset', 'controller-left', 'hand-right', etc.
  *
  * Usage:
@@ -349,8 +508,14 @@ export class RemoteControlInterface {
   private releaseTimer: ReturnType<typeof setTimeout> | null = null;
   private actionIdCounter: number = 0;
 
-  /** Release timeout in milliseconds (default: 30000 = 30 seconds) */
-  readonly RELEASE_TIMEOUT_MS = 30000;
+  /**
+   * Release timeout in milliseconds (default: 30000 = 30 seconds), from
+   * `releaseTimeoutMs`; `Infinity` when that is null (never released on a
+   * timer).
+   */
+  readonly RELEASE_TIMEOUT_MS: number;
+  /** The release timeout as configured: milliseconds, or null for never. */
+  readonly releaseTimeoutMs: number | null;
 
   /**
    * Queue watchdog in milliseconds. Queued actions are rejected when no frame
@@ -369,8 +534,22 @@ export class RemoteControlInterface {
   /** A run_sequence gives up this long after dispatch, under the 30 s bridge timeout. */
   readonly SEQUENCE_DEADLINE_MS = 28000;
 
-  constructor(device: XRDevice) {
+  constructor(device: XRDevice, options: RemoteControlOptions = {}) {
     this.device = device;
+    const timeout =
+      options.releaseTimeoutMs === undefined
+        ? DEFAULT_RELEASE_TIMEOUT_MS
+        : options.releaseTimeoutMs;
+    if (
+      timeout !== null &&
+      !(isFiniteNumber(timeout) && timeout >= 0 && timeout <= MAX_TIMER_MS)
+    ) {
+      throw new Error(
+        `releaseTimeoutMs must be a number of milliseconds from 0 to ${MAX_TIMER_MS}, or null for no timer (got ${String(timeout)}).`,
+      );
+    }
+    this.releaseTimeoutMs = timeout;
+    this.RELEASE_TIMEOUT_MS = timeout ?? Infinity;
     // Pins, pose fades and ramps only run under programmatic control: however
     // the device goes back to manual, the hands are let go.
     device.onControlModeChange((mode) => {
@@ -579,10 +758,8 @@ export class RemoteControlInterface {
       // A second write to a device's buttons waits for the next frame, so a
       // press and the release queued behind it never land in the same frame
       // (the app would see neither edge). Different devices share a frame.
-      const writes = RemoteControlInterface.INPUT_WRITE_METHODS.has(
-        action.method,
-      );
-      if (writes && written.has(action.params.device)) {
+      const writes = RemoteControlInterface.buttonWriteDevices(action);
+      if (writes.some((device) => written.has(device))) {
         break;
       }
 
@@ -595,9 +772,7 @@ export class RemoteControlInterface {
           action.reject(error as Error);
         }
         this.commandQueue.shift();
-        if (writes) {
-          written.add(action.params.device);
-        }
+        writes.forEach((device) => written.add(device));
         if (RemoteControlInterface.FRAME_ENDING_METHODS.has(action.method)) {
           break;
         }
@@ -623,9 +798,7 @@ export class RemoteControlInterface {
           action.reject(error as Error);
         }
         this.commandQueue.shift();
-        if (writes) {
-          written.add(action.params.device);
-        }
+        writes.forEach((device) => written.add(device));
       }
     }
 
@@ -641,12 +814,16 @@ export class RemoteControlInterface {
 
   private startReleaseTimer(): void {
     this.cancelReleaseTimer();
+    if (this.releaseTimeoutMs === null) {
+      // Never released on a timer (see RemoteControlOptions).
+      return;
+    }
     this.releaseTimer = setTimeout(() => {
       this._isCaptured = false;
       this.releaseTimer = null;
       // Going manual lets go of the hands (see the constructor).
       this.device.controlMode = 'manual';
-    }, this.RELEASE_TIMEOUT_MS);
+    }, this.releaseTimeoutMs);
   }
 
   private cancelReleaseTimer(): void {
@@ -935,6 +1112,76 @@ export class RemoteControlInterface {
         ? this.orientationToGlobal(validateAndNormalizeQuat(orientation))
         : undefined,
     );
+  }
+
+  // =============================================================================
+  // Target names as positions
+  // =============================================================================
+
+  /**
+   * A position input in XR-origin coordinates: a vector as given, or a
+   * target name looked up through the page's target resolver (the path
+   * run_sequence targets take), giving the centre of the target's box (the
+   * resolver's point when it gives no box). Throws for an unknown name.
+   */
+  private resolvePositionInput(
+    value: PositionInput,
+    deviceId: DeviceId,
+    anchor?: unknown,
+  ): Vec3 {
+    if (typeof value !== 'string') {
+      return value;
+    }
+    const from = this.getDeviceTransformInOrigin(deviceId).position;
+    const resolved = lookUpTarget(this.targetResolver, value, {
+      device: deviceId,
+      anchor: isHandAnchor(anchor) ? anchor : 'target-ray',
+      intent: 'grasp',
+      from,
+    });
+    const { box } = resolved;
+    const position = box
+      ? {
+          x: (box.min.x + box.max.x) / 2,
+          y: (box.min.y + box.max.y) / 2,
+          z: (box.min.z + box.max.z) / 2,
+        }
+      : resolved.position;
+    if (
+      !position ||
+      !isFiniteNumber(position.x) ||
+      !isFiniteNumber(position.y) ||
+      !isFiniteNumber(position.z)
+    ) {
+      throw new Error(
+        `Target '${value}' resolved to no finite position (got ${JSON.stringify(position)}).`,
+      );
+    }
+    return { x: position.x, y: position.y, z: position.z };
+  }
+
+  /**
+   * A position a timed input moves toward, read every frame (XR-origin): a
+   * name is resolved again each time, so the device follows a moving target.
+   * A target that stops resolving mid-motion keeps its last position.
+   */
+  private positionFollower(
+    value: PositionInput,
+    deviceId: DeviceId,
+    anchor?: unknown,
+  ): () => Vec3 {
+    if (typeof value !== 'string') {
+      return () => value;
+    }
+    let last: Vec3 | null = null;
+    return () => {
+      try {
+        last = this.resolvePositionInput(value, deviceId, anchor);
+      } catch (error) {
+        if (!last) throw error;
+      }
+      return last;
+    };
   }
 
   // =============================================================================
@@ -1417,7 +1664,11 @@ export class RemoteControlInterface {
   }
 
   private executeSetTransform(params: SetTransformParams): SetTransformResult {
-    const { device: deviceId, position, orientation, anchor } = params;
+    const { device: deviceId, orientation, anchor } = params;
+    const position =
+      params.position === undefined
+        ? undefined
+        : this.resolvePositionInput(params.position, deviceId, anchor);
     if (this.isHandPlacement(deviceId, anchor, orientation)) {
       this.placeHand(deviceId, position, orientation, anchor);
     } else {
@@ -1482,12 +1733,21 @@ export class RemoteControlInterface {
   }
 
   private executeLookAt(params: LookAtParams): LookAtResult {
-    const { device: deviceId, target, moveToDistance } = params;
+    const { device: deviceId, moveToDistance } = params;
     if (deviceId === 'gaze' && moveToDistance !== undefined) {
       throw new Error(
         'Gaze origin is derived from the headset; moveToDistance is not supported for gaze.',
       );
     }
+    if (
+      moveToDistance !== undefined &&
+      !(typeof moveToDistance === 'number' && Number.isFinite(moveToDistance))
+    ) {
+      throw new Error(
+        `moveToDistance must be a finite number, got ${JSON.stringify(moveToDistance)}.`,
+      );
+    }
+    const target = this.resolvePositionInput(params.target, deviceId);
     const currentTransform = this.getDeviceTransform(deviceId);
 
     // Transform target from XR-origin-relative to GlobalSpace
@@ -1514,11 +1774,12 @@ export class RemoteControlInterface {
       };
     }
 
+    // setDeviceTransform validates before it changes anything; the pin is dropped only once the pose applied.
+    this.setDeviceTransform(deviceId, newPosition, lookQuat);
     if (deviceId === 'hand-left' || deviceId === 'hand-right') {
       // look_at aims the target ray; it lets go of any pin.
       this.handFor(deviceId).setPin(null);
     }
-    this.setDeviceTransform(deviceId, newPosition, lookQuat);
 
     const newTransform = this.getDeviceTransformInOrigin(deviceId);
     return {
@@ -1900,34 +2161,10 @@ export class RemoteControlInterface {
       throw new Error(`Controller ${hand} not available`);
     }
 
-    let buttonsSet = 0;
+    const buttonsSet = buttons
+      ? this.applyGamepadButtons(deviceId, buttons)
+      : 0;
     let axesSet = 0;
-
-    // Button index to name mapping
-    const buttonIndexToName = [
-      'trigger',
-      'squeeze',
-      'thumbstick',
-      hand === 'left' ? 'x-button' : 'a-button',
-      hand === 'left' ? 'y-button' : 'b-button',
-      'thumbrest',
-    ];
-
-    if (buttons) {
-      for (const btn of buttons) {
-        const buttonName = buttonIndexToName[btn.index];
-        // Only apply (and count) finite values; clamp into the valid [0,1]
-        // range so an out-of-range value can't silently no-op yet still count.
-        if (buttonName && isFiniteNumber(btn.value)) {
-          // Use updateButtonValue for proper event triggering
-          controller.updateButtonValue(buttonName, clamp(btn.value, 0, 1));
-          if (btn.touched !== undefined) {
-            controller.updateButtonTouch(buttonName, btn.touched);
-          }
-          buttonsSet++;
-        }
-      }
-    }
 
     if (axes) {
       let xValue: number | undefined;
@@ -1955,6 +2192,37 @@ export class RemoteControlInterface {
     }
 
     return { device: deviceId, buttonsSet, axesSet };
+  }
+
+  /**
+   * Writes gamepad buttons by set_gamepad_state index (for the next frame).
+   * Returns how many were written.
+   */
+  private applyGamepadButtons(
+    deviceId: ControllerId,
+    buttons: GamepadButtonInput[],
+  ): number {
+    const hand = deviceId === 'controller-left' ? 'left' : 'right';
+    const controller = this.device.controllers[hand];
+    if (!controller) {
+      throw new Error(`Controller ${hand} not available`);
+    }
+    const buttonIndexToName = controllerButtonNames(hand);
+    let buttonsSet = 0;
+    for (const btn of buttons) {
+      const buttonName = buttonIndexToName[btn.index];
+      // Only apply (and count) finite values; clamp into the valid [0,1]
+      // range so an out-of-range value can't silently no-op yet still count.
+      if (buttonName && isFiniteNumber(btn.value)) {
+        // Use updateButtonValue for proper event triggering
+        controller.updateButtonValue(buttonName, clamp(btn.value, 0, 1));
+        if (btn.touched !== undefined) {
+          controller.updateButtonTouch(buttonName, btn.touched);
+        }
+        buttonsSet++;
+      }
+    }
+    return buttonsSet;
   }
 
   // =============================================================================
@@ -2008,6 +2276,10 @@ export class RemoteControlInterface {
   ): SetDeviceStateResult {
     const { state } = params;
 
+    if (state) {
+      // Everything is checked before anything changes: a refused call leaves the device as it was.
+      this.validateDeviceState(state);
+    }
     this.releaseHands();
     if (!state) {
       // Reset to initial state; held buttons are cancelled, not completed.
@@ -2090,6 +2362,96 @@ export class RemoteControlInterface {
     return { state: this.executeGetDeviceState() };
   }
 
+  /** Throws for anything executeSetDeviceState would refuse part-way, before it changes anything. */
+  private validateDeviceState(state: Partial<RemoteDeviceState>): void {
+    const checkInput = (
+      deviceId: ConnectedInputDeviceId,
+      input?: { connected?: boolean; position?: Vec3; orientation?: Quat },
+    ): void => {
+      if (!input) return;
+      if (input.position) {
+        if (deviceId === 'gaze') {
+          throw new Error(
+            'Gaze position is derived from the headset. Move the headset transform instead.',
+          );
+        }
+        validatePosition(input.position);
+      }
+      if (input.orientation) {
+        validateAndNormalizeQuat(input.orientation);
+      }
+      const missing =
+        (deviceId === 'controller-left' && !this.device.controllers.left) ||
+        (deviceId === 'controller-right' && !this.device.controllers.right) ||
+        (deviceId === 'hand-left' && !this.device.hands.left) ||
+        (deviceId === 'hand-right' && !this.device.hands.right) ||
+        (deviceId === 'gaze' && !this.device.gaze);
+      if (
+        missing &&
+        (input.position ||
+          input.orientation ||
+          (deviceId === 'gaze' && input.connected !== undefined))
+      ) {
+        throw new Error(`${deviceId} is not available on this device`);
+      }
+    };
+    if (state.headset) {
+      if (state.headset.position) validatePosition(state.headset.position);
+      if (state.headset.orientation) {
+        validateAndNormalizeQuat(state.headset.orientation);
+      }
+    }
+    if (
+      state.inputMode !== undefined &&
+      state.inputMode !== 'controller' &&
+      state.inputMode !== 'hand'
+    ) {
+      throw new Error(
+        `inputMode must be "controller" or "hand", got ${JSON.stringify(state.inputMode)}.`,
+      );
+    }
+    if (
+      state.fov !== undefined &&
+      !(typeof state.fov === 'number' && state.fov > 0 && state.fov < 180)
+    ) {
+      throw new Error(
+        `fov must be a number of degrees in (0, 180), got ${state.fov}.`,
+      );
+    }
+    if (state.controllers) {
+      checkInput('controller-left', state.controllers.left);
+      checkInput('controller-right', state.controllers.right);
+    }
+    if (state.hands) {
+      for (const side of ['left', 'right'] as const) {
+        const handState = state.hands[side];
+        checkInput(`hand-${side}`, handState);
+        const hand = this.device.hands[side];
+        if (hand && handState?.poseId !== undefined) {
+          this.parseHandPose(hand, {
+            device: `hand-${side}`,
+            poseId: handState.poseId,
+          });
+        }
+        if (
+          handState?.pinchValue !== undefined &&
+          !(
+            typeof handState.pinchValue === 'number' &&
+            handState.pinchValue >= 0 &&
+            handState.pinchValue <= 1
+          )
+        ) {
+          throw new Error(
+            `Select value must be within [0, 1], got ${handState.pinchValue}.`,
+          );
+        }
+      }
+    }
+    if (state.gaze) {
+      checkInput('gaze', state.gaze);
+    }
+  }
+
   private applyInputState(
     deviceId: ConnectedInputDeviceId,
     state?: { connected?: boolean; position?: Vec3; orientation?: Quat },
@@ -2159,6 +2521,27 @@ export class RemoteControlInterface {
   ]);
 
   /**
+   * The devices whose buttons a queued action writes: the device of an
+   * INPUT_WRITE_METHODS action, and each device an animate_to gives
+   * `buttons` for.
+   */
+  private static buttonWriteDevices(action: Action): unknown[] {
+    const { method, params } = action;
+    if (RemoteControlInterface.INPUT_WRITE_METHODS.has(method)) {
+      return [params.device];
+    }
+    if (method === 'animate_to') {
+      if (Array.isArray(params.moves)) {
+        return (params.moves as Partial<AnimateToMove>[])
+          .filter((move) => move?.buttons !== undefined)
+          .map((move) => move.device);
+      }
+      return params.buttons !== undefined ? [params.device] : [];
+    }
+    return [];
+  }
+
+  /**
    * Queued methods that end the queue's work for the frame: they change which
    * input sources exist, which the app hears about before any edge.
    */
@@ -2218,18 +2601,34 @@ export class RemoteControlInterface {
     // Normalize device identifier aliases (e.g. "right" -> "controller-right")
     // into a copy — never mutate the caller's params object (it may be reused,
     // frozen, or aliased onto a queued action).
-    const normalizedParams =
+    let normalizedParams =
       typeof params.device === 'string'
         ? { ...params, device: resolveDeviceId(params.device) }
         : params;
+    if (method === 'animate_to' && Array.isArray(params.moves)) {
+      normalizedParams = {
+        ...normalizedParams,
+        moves: params.moves.map((move: unknown) =>
+          move &&
+          typeof move === 'object' &&
+          typeof (move as { device?: unknown }).device === 'string'
+            ? {
+                ...move,
+                device: resolveDeviceId((move as { device: string }).device),
+              }
+            : move,
+        ),
+      };
+    }
 
     // Immediate methods execute synchronously without queue
     if (RemoteControlInterface.IMMEDIATE_METHODS.has(method)) {
-      // Active immediate methods trigger capture mode
+      const result = this.executeImmediateMethod(method, normalizedParams);
+      // Active immediate methods trigger capture mode, once they succeeded (a refused call changes nothing).
       if (RemoteControlInterface.ACTIVE_IMMEDIATE_METHODS.has(method)) {
         this.activateCaptureMode();
       }
-      return this.executeImmediateMethod(method, normalizedParams);
+      return result;
     }
 
     // Methods that modify state require an active session
@@ -2289,6 +2688,25 @@ export class RemoteControlInterface {
     if (method === 'select') {
       const selectParams = normalizedParams as unknown as SelectParams;
       return this.executeSelectSequence(selectParams);
+    }
+
+    // A target name given as a position must resolve now, so an unknown
+    // name is an error at once rather than in a later frame.
+    if (
+      method === 'set_transform' &&
+      typeof normalizedParams.position === 'string'
+    ) {
+      this.resolvePositionInput(
+        normalizedParams.position,
+        normalizedParams.device as DeviceId,
+        normalizedParams.anchor,
+      );
+    }
+    if (method === 'look_at' && typeof normalizedParams.target === 'string') {
+      this.resolvePositionInput(
+        normalizedParams.target,
+        normalizedParams.device as DeviceId,
+      );
     }
 
     // All other methods are discrete actions that go through the queue
@@ -2418,19 +2836,34 @@ export class RemoteControlInterface {
   /**
    * The transform channel of animate_to. A hand placed by an anchor or by hand
    * directions moves its pin (the anchor's path, and the wrist's rotation);
-   * anything else moves the device pose as before. Start and target are
-   * taken when the channel starts.
+   * anything else moves the device pose as before. The start is taken when
+   * the channel starts; a target name is followed every frame. `rotate`
+   * turns by an interpolated angle about an axis in the device's own frame,
+   * relative to its orientation at the start.
    */
   private moveChannel(
-    params: Pick<
-      AnimateToParams,
-      'device' | 'position' | 'orientation' | 'anchor'
-    >,
+    params: Omit<AnimateToMove, 'buttons'>,
     durationMs: number,
     easing: Easing,
   ): Channel {
     const { device: deviceId, position, orientation, anchor } = params;
+    if (params.rotate !== undefined && orientation !== undefined) {
+      throw new Error(
+        'animate_to takes orientation or rotate, not both: rotate turns relative to where the device is, orientation sets where it ends.',
+      );
+    }
+    const rotate =
+      params.rotate !== undefined ? parseRotate(params.rotate) : undefined;
+    const targetPosition =
+      position !== undefined
+        ? this.positionFollower(position, deviceId, anchor)
+        : undefined;
     if (this.isHandPlacement(deviceId, anchor, orientation)) {
+      if (rotate) {
+        throw new Error(
+          `rotate turns a hand about its target ray; it does not take anchor '${String(anchor)}'. Leave anchor out (or use 'target-ray').`,
+        );
+      }
       let hand!: XRHandInput;
       let handAnchor!: HandAnchor;
       const fromTarget = vec3.create();
@@ -2452,9 +2885,9 @@ export class RemoteControlInterface {
           vec3.copy(fromTarget, this.anchorPosition(hand, handAnchor));
           vec3.copy(
             toTarget,
-            position
+            targetPosition
               ? this.toVec3(
-                  this.transformXROriginToGlobal(position),
+                  this.transformXROriginToGlobal(targetPosition()),
                   'position',
                 )
               : fromTarget,
@@ -2476,6 +2909,16 @@ export class RemoteControlInterface {
           }
         },
         apply: (progress) => {
+          if (targetPosition) {
+            // A target name is followed: where it is now.
+            vec3.copy(
+              toTarget,
+              this.toVec3(
+                this.transformXROriginToGlobal(targetPosition()),
+                'position',
+              ),
+            );
+          }
           vec3.lerp(target, fromTarget, toTarget, progress);
           if (fromRay && toRay) {
             quat.slerp(rotation, fromRay, toRay, progress);
@@ -2502,8 +2945,9 @@ export class RemoteControlInterface {
       this.requireAnchor(anchor);
     }
     let from!: { position: Vec3; orientation: Quat };
-    let toPosition: Vec3 | undefined;
     let toOrientation: Quat | undefined;
+    const fromRotation = quat.create();
+    const turn = quat.create();
     return {
       device: deviceId,
       kind: 'transform',
@@ -2511,9 +2955,8 @@ export class RemoteControlInterface {
       easing,
       begin: () => {
         from = this.getDeviceTransform(deviceId);
-        toPosition = position
-          ? this.transformXROriginToGlobal(position)
-          : undefined;
+        const o = from.orientation;
+        quat.set(fromRotation, o.x, o.y, o.z, o.w);
         toOrientation = orientation
           ? this.orientationToGlobal(
               validateAndNormalizeQuat(
@@ -2527,48 +2970,155 @@ export class RemoteControlInterface {
         }
       },
       apply: (progress) => {
+        let orientationNow: Quat | undefined;
+        if (rotate) {
+          // The angle is interpolated (not the end orientation), so a turn
+          // of any size goes all the way round: start * turn(axis, angle).
+          quat.setAxisAngle(turn, rotate.axis, rotate.radians * progress);
+          orientationNow = quatFromGl(quat.multiply(turn, fromRotation, turn));
+        } else if (toOrientation) {
+          orientationNow = slerpQuat(from.orientation, toOrientation, progress);
+        }
         this.setDeviceTransform(
           deviceId,
-          toPosition
-            ? lerpVec3(from.position, toPosition, progress)
+          targetPosition
+            ? lerpVec3(
+                from.position,
+                this.transformXROriginToGlobal(targetPosition()),
+                progress,
+              )
             : undefined,
-          toOrientation
-            ? slerpQuat(from.orientation, toOrientation, progress)
-            : undefined,
+          orientationNow,
         );
       },
     };
   }
 
-  /** animate_to: one transform channel; the start pose is taken when it starts. */
+  /**
+   * animate_to: one transform channel per device (`device`, or each of
+   * `moves`), all in lock-step, plus a zero-length buttons channel per
+   * controller with `buttons`, at the end of the motion (applied in its last
+   * frame). Start poses are taken when the action starts.
+   */
   private enqueueAnimateTo(
     params: AnimateToParams,
     rawParams: Record<string, unknown>,
   ): Promise<unknown> {
-    const { device: deviceId, position } = params;
-    if (deviceId === 'gaze' && position) {
-      throw new Error(
-        'Gaze position is derived from the headset. Move the headset transform instead.',
-      );
-    }
-    const durationMs = (params.duration ?? 0.5) * 1000;
+    const moves = this.animateToMoves(params);
+    const durationMs =
+      (params.duration === undefined
+        ? 0.5
+        : this.requireDuration(params.duration, 'animate_to')) * 1000;
     const easing = this.requireEasing(params.easing, 'linear');
-    const channel = this.moveChannel(params, durationMs, easing);
+    const channels: Channel[] = [];
+    for (const move of moves) {
+      if (move.device === 'gaze' && move.position !== undefined) {
+        throw new Error(
+          'Gaze position is derived from the headset. Move the headset transform instead.',
+        );
+      }
+      const buttons =
+        move.buttons !== undefined
+          ? requireButtons(move.buttons, move.device)
+          : undefined;
+      if (typeof move.position === 'string') {
+        // An unknown name is an error now, not in a later frame.
+        this.resolvePositionInput(move.position, move.device, move.anchor);
+      }
+      channels.push(this.moveChannel(move, durationMs, easing));
+      if (buttons) {
+        const deviceId = move.device as ControllerId;
+        channels.push({
+          device: deviceId,
+          kind: 'buttons',
+          delayMs: durationMs,
+          durationMs: 0,
+          easing: 'linear',
+          apply: () => {
+            this.applyGamepadButtons(deviceId, buttons);
+          },
+        });
+      }
+    }
+    const single = params.moves === undefined;
     return this.enqueueChannels(
       'animate_to',
       rawParams,
-      () => [channel],
-      (elapsedMs): AnimateToResult => {
-        const transform = this.getDeviceTransformInOrigin(deviceId);
-        return {
-          device: deviceId,
-          position: transform.position,
-          orientation: transform.orientation,
-          actualDuration: elapsedMs / 1000,
-        };
+      () => channels,
+      (elapsedMs): AnimateToResult | AnimateToMovesResult => {
+        const actualDuration = elapsedMs / 1000;
+        const poses = moves.map((move) => {
+          const transform = this.getDeviceTransformInOrigin(move.device);
+          return {
+            device: move.device,
+            position: transform.position,
+            orientation: transform.orientation,
+          };
+        });
+        return single
+          ? { ...poses[0], actualDuration }
+          : { moves: poses, actualDuration };
       },
       durationMs,
     );
+  }
+
+  /** animate_to's moves: `moves` checked, or the one top-level `device`. */
+  private animateToMoves(params: AnimateToParams): AnimateToMove[] {
+    if (params.moves === undefined) {
+      if (params.device === undefined) {
+        throw new Error(
+          'animate_to needs a device, or moves: [{device, ...}, ...] for several devices.',
+        );
+      }
+      const { device, position, orientation, rotate, anchor, buttons } = params;
+      return [{ device, position, orientation, rotate, anchor, buttons }];
+    }
+    if (params.device !== undefined) {
+      throw new Error(
+        'animate_to takes device or moves, not both: give each device its own entry in moves.',
+      );
+    }
+    const topLevel = (
+      ['position', 'orientation', 'rotate', 'anchor', 'buttons'] as const
+    ).filter((key) => params[key] !== undefined);
+    if (topLevel.length > 0) {
+      throw new Error(
+        `animate_to with moves takes ${topLevel.join(', ')} in each move, not at the top level.`,
+      );
+    }
+    if (!Array.isArray(params.moves) || params.moves.length === 0) {
+      throw new Error(
+        'moves must be a non-empty array of {device, position?, orientation?, rotate?, anchor?, buttons?}.',
+      );
+    }
+    const seen = new Set<string>();
+    return params.moves.map((move, i) => {
+      const what = `moves[${i}]`;
+      if (!move || typeof move !== 'object' || Array.isArray(move)) {
+        throw new Error(`${what} must be {device, ...}.`);
+      }
+      const extra = Object.keys(move).filter(
+        (key) => !(MOVE_KEYS as readonly string[]).includes(key),
+      );
+      if (extra.length > 0) {
+        throw new Error(
+          `Unknown ${what} keys: ${extra.join(', ')}. A move takes ${MOVE_KEYS.join(', ')}; duration and easing are shared, at the top level.`,
+        );
+      }
+      if (!POSE_DEVICE_IDS.includes(move.device)) {
+        throw new Error(
+          `${what}.device must be one of ${POSE_DEVICE_IDS.join(', ')} (got ${JSON.stringify(move.device)}).`,
+        );
+      }
+      if (seen.has(move.device)) {
+        throw new Error(
+          `animate_to moves: '${move.device}' has more than one move; give each device one move.`,
+        );
+      }
+      seen.add(move.device);
+      return move;
+    });
   }
 
   /** set_select_value with a duration: ramps from the current value. */

@@ -67,7 +67,7 @@ The pin is re-solved every frame after the hand's shape updates, in both the emu
 - `set_transform` or `animate_to` without an `anchor` (or with `target-ray`): the hand moves by its target ray, as before.
 - `look_at`, `set_connected` with `false`, a change of input mode, and `set_device_state`.
 - `cancel_sequence`, which also drops the pins of the hand a sequence rested.
-- Remote control letting go of the device (30 s after the last command, or `forceRelease()`), the session ending, and the queue watchdog. Any timed command still running stops where it is.
+- Remote control letting go of the device (30 s after the last command, or `forceRelease()`), the session ending, and the queue watchdog. Any timed command still running stops where it is. `new XRDevice(config, { releaseTimeoutMs })` changes the 30 s; `releaseTimeoutMs: null` never lets go on a timer, for hosts that own time.
 
 A placement with a new `position` replaces the pin. One with only an `orientation` that names the pinned anchor turns the hand about that point.
 
@@ -88,6 +88,28 @@ A placement with a new `position` replaces the pin. One with only an `orientatio
 - `select` on a hand closes the pinch over 0.1 s, holds it for `duration`, and opens it over 0.1 s. Press and release always land on different frames.
 - `set_hand_pose { poseId, fingers?, duration?, easing? }` fades from the hand as shown (a fade in progress included) to the new pose. `poseId` and `fingers` report the new pose right away, and `get_hand_state` reports `transition: { from, progress }` until it ends. Setting `XRHandInput.poseId` directly, as the DevUI does, ends a fade and snaps.
 - `animate_to` takes `easing`: `linear` (the default) or `minimum-jerk`, the smooth start and stop of a human reach. It starts from wherever the device is when the animation starts, not when it was sent.
+
+### More in `animate_to` (iwer 2.11)
+
+- **`rotate: { axis, degrees }`** turns the device relative to its orientation when the animation starts, about an axis in its own frame: `'x'`, `'y'`, `'z'` or a vector (normalized). The angle is interpolated, so 270 turns 270° and 360 makes a full turn back to the start (orientation at progress `p` is `start · axisAngle(axis, degrees · eased(p))`). Positive degrees follow the right-hand rule: counter-clockwise looking from the axis tip toward the origin. It combines with `position`, not with `orientation`.
+- **`buttons: [{ index, value, touched? }]`** (controllers only) writes `set_gamepad_state` buttons in the frame the motion ends, for example `{ index: 1, value: 0 }` to let go of squeeze at the end of a throw.
+- **`moves: [{ device, position?, orientation?, rotate?, anchor?, buttons? }, …]`** moves several devices in one queued action, in lock-step: one `duration` and `easing` for all. Each device appears once, and `moves` replaces the top-level `device`.
+- **Target names as positions.** `position` in `set_transform` and `animate_to`, and `target` in `look_at`, take a target name the page's resolver knows (`list_targets`) instead of `{ x, y, z }`: the centre of the target's box. `animate_to` looks the name up again every frame, so the device follows a target that moves. An unknown name fails when the command is sent.
+- Device id `head` is an alias of `headset`.
+
+```js
+await remote.dispatch('animate_to', {
+  moves: [
+    {
+      device: 'controller-right',
+      position: 'ball',
+      buttons: [{ index: 1, value: 0 }],
+    },
+    { device: 'controller-left', rotate: { axis: 'z', degrees: -120 } },
+  ],
+  duration: 0.5,
+});
+```
 
 `easing` defaults to `minimum-jerk` for pinch ramps and pose fades. A pinch only closes the thumb and index, relative to the palm; the other fingers, the wrist and the grip keep the pose.
 

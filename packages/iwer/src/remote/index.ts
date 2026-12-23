@@ -6,6 +6,7 @@
  */
 
 export { RemoteControlInterface } from './RemoteControlInterface.js';
+export type { RemoteControlOptions } from './RemoteControlInterface.js';
 export type {
   DeviceId,
   PoseDeviceId,
@@ -29,6 +30,10 @@ export type {
   LookAtResult,
   AnimateToParams,
   AnimateToResult,
+  AnimateToMove,
+  AnimateToMovesResult,
+  PositionInput,
+  RotateInput,
   SetInputModeParams,
   SetInputModeResult,
   SetConnectedParams,
@@ -49,6 +54,7 @@ export type {
   TargetIntent,
   ResolvedTarget,
   TargetResolver,
+  TargetResolveContext,
   TimedInput,
   SequenceStep,
   RunSequenceParams,

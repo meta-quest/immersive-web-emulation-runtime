@@ -9,10 +9,11 @@ import { Easing, ease } from './hand-motion.js';
 
 /**
  * What a channel animates on its device: where it is (`transform`), a hand's
- * pose (`pose`), its select value (`pinch`) or a thumb microgesture on top
- * of the pose (`thumb`).
+ * pose (`pose`), its select value (`pinch`), a thumb microgesture on top
+ * of the pose (`thumb`) or a controller's gamepad buttons (`buttons`, a
+ * zero-length channel that writes them once).
  */
-export type ChannelKind = 'transform' | 'pose' | 'pinch' | 'thumb';
+export type ChannelKind = 'transform' | 'pose' | 'pinch' | 'thumb' | 'buttons';
 
 /**
  * One aspect of one device animated over time. Remote control's timed

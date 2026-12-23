@@ -42,7 +42,9 @@ import type {
   SequenceResult,
   SequenceStep,
   SequenceTarget,
+  ResolvedTarget,
   TargetIntent,
+  TargetResolveContext,
   TargetResolver,
   TimedInput,
 } from './types.js';
@@ -824,6 +826,44 @@ const editDistance = (a: string, b: string): number => {
   return dp[a.length][b.length];
 };
 
+/**
+ * Looks a target up through the page's resolver (XR-origin result). Throws
+ * when there is no resolver or the name is unknown, listing the closest
+ * known names. Every target name (run_sequence targets, and names given as
+ * positions to set_transform, look_at and animate_to) goes through here.
+ */
+export const lookUpTarget = (
+  resolver: TargetResolver | null,
+  target: SequenceTarget,
+  context: TargetResolveContext,
+): ResolvedTarget => {
+  const name = typeof target === 'string' ? target : target.name;
+  if (!resolver) {
+    throw new Error(
+      `target '${name}' needs a target resolver (remote.setTargetResolver()).`,
+    );
+  }
+  const resolved = resolver.resolve(target, context);
+  if (!resolved) {
+    const known = closestNames(
+      resolver.list?.().map((t) => t.name) ?? [],
+      name,
+    );
+    // A suggestion only: the input never runs on another object.
+    const meant =
+      known.length > 0 &&
+      (known[0].toLowerCase().includes(name.toLowerCase()) ||
+        editDistance(known[0].toLowerCase(), name.toLowerCase()) <=
+          Math.max(2, Math.floor(known[0].length / 3)))
+        ? known[0]
+        : null;
+    throw new Error(
+      `Unknown target '${name}'.${meant ? ` Did you mean '${meant}'?` : ''}${known.length ? ` Known targets: ${known.slice(0, 8).join(', ')}.` : ''} List them with list_targets (iwsdk xr list-targets).`,
+    );
+  }
+  return resolved;
+};
+
 /** Resolves a target name to its surface point and normal (GlobalSpace). */
 const resolveTarget = (
   ctx: RunContext,
@@ -832,29 +872,14 @@ const resolveTarget = (
   intent: TargetIntent,
 ) => {
   const { host } = ctx;
-  const resolver = host.resolver();
   const name = typeof target === 'string' ? target : target.name;
-  if (!resolver) {
-    throw new Error(
-      `target '${name}' needs a target resolver (remote.setTargetResolver()).`,
-    );
-  }
   const from = host.globalToOrigin(shoulderOf(ctx));
-  const resolved = resolver.resolve(target, {
+  const resolved = lookUpTarget(host.resolver(), target, {
     device: ctx.params.device,
     anchor,
     intent,
     from: { x: from[0], y: from[1], z: from[2] },
   });
-  if (!resolved) {
-    const known = closestNames(
-      resolver.list?.().map((t) => t.name) ?? [],
-      name,
-    );
-    throw new Error(
-      `Unknown target '${name}'.${known.length ? ` Known targets: ${known.slice(0, 8).join(', ')}.` : ''}`,
-    );
-  }
   const point = host.originToGlobal(
     vecOf(resolved.position, 'resolved position'),
   );
@@ -1155,9 +1180,10 @@ const HAND_SKIN_M = 0.012;
 
 /**
  * Listed boxes the hand passes through on `path` (other than the step's own
- * target), with how far below each box's top the hand dips. A box the move
- * starts or ends on can be approached from above (setting a hand down on a
- * table is not hitting it) but not through its sides.
+ * target and what that target is part of: a button's panel), with how far
+ * below each box's top the hand dips. A box the move starts or ends on can be
+ * approached from above (setting a hand down on a table is not hitting it) but
+ * not through its sides.
  */
 const obstaclesOnPath = (
   ctx: RunContext,
@@ -1168,12 +1194,21 @@ const obstaclesOnPath = (
   wristTo: quat,
 ): { name: string; top: number; depth: number }[] => {
   const list = ctx.host.resolver()?.list?.() ?? [];
+  const owner =
+    ignore === undefined
+      ? undefined
+      : list.find((box) => box.name === ignore)?.owner;
   const hits: { name: string; top: number; depth: number }[] = [];
   const anchor = vec3.create();
   const point = vec3.create();
   const rotation = quat.create();
   for (const box of list) {
-    if (!box.size || box.name === ignore || box.name === ctx.held?.name) {
+    if (
+      !box.size ||
+      box.name === ignore ||
+      (owner !== undefined && box.name === owner) ||
+      box.name === ctx.held?.name
+    ) {
       continue;
     }
     const center = ctx.host.originToGlobal(

@@ -163,7 +163,8 @@ export interface GetTransformResult {
  */
 export interface SetTransformParams {
   device: PoseDeviceId;
-  position?: Vec3;
+  /** XR-origin metres, or a target name the page's target resolver knows. */
+  position?: PositionInput;
   orientation?: PlacementOrientationInput;
   /** Hands: the point of the hand `position` places (default `target-ray`). */
   anchor?: HandAnchor;
@@ -183,7 +184,8 @@ export interface SetTransformResult {
  */
 export interface LookAtParams {
   device: PoseDeviceId;
-  target: Vec3;
+  /** XR-origin metres, or a target name the page's target resolver knows. */
+  target: PositionInput;
   moveToDistance?: number;
 }
 
@@ -200,13 +202,62 @@ export interface LookAtResult {
  * Parameters for animate_to tool
  */
 export interface AnimateToParams {
-  device: PoseDeviceId;
-  position?: Vec3;
+  /** The device to move; leave it out when giving `moves`. */
+  device?: PoseDeviceId;
+  /**
+   * XR-origin metres, or a target name the page's target resolver knows. A
+   * name is resolved again every frame, so the device follows a moving
+   * target.
+   */
+  position?: PositionInput;
   orientation?: PlacementOrientationInput;
+  /**
+   * A turn relative to the device's orientation when the action starts,
+   * about an axis in the device's own frame. Not with `orientation`.
+   */
+  rotate?: RotateInput;
   duration?: number; // seconds, default: 0.5
   easing?: Easing; // default: 'linear'
   /** Hands: the point of the hand `position` places (default `target-ray`). */
   anchor?: HandAnchor;
+  /**
+   * Controllers: set_gamepad_state button writes applied in the frame the
+   * motion ends (e.g. let go of squeeze at the end of a throw).
+   */
+  buttons?: GamepadButtonInput[];
+  /**
+   * Several devices moved in one queued action, in lock-step (the same
+   * `duration` and `easing`). Not with `device` or the per-device keys.
+   */
+  moves?: AnimateToMove[];
+}
+
+/**
+ * A position in `xr` commands: XR-origin metres, or a target name resolved
+ * through the page's target resolver (`remote.setTargetResolver()`) to the
+ * centre of the target's box.
+ */
+export type PositionInput = Vec3 | string;
+
+/**
+ * animate_to's relative turn: `degrees` about `axis` in the device's own
+ * frame (`x`, `y`, `z` or a vector, normalized), right-handed (positive is
+ * counter-clockwise looking from the axis tip toward the origin). The angle
+ * is interpolated, so any magnitude turns that far: 360 is a full turn.
+ */
+export interface RotateInput {
+  axis: 'x' | 'y' | 'z' | [number, number, number];
+  degrees: number;
+}
+
+/** One device's part of an animate_to with `moves`. */
+export interface AnimateToMove {
+  device: PoseDeviceId;
+  position?: PositionInput;
+  orientation?: PlacementOrientationInput;
+  rotate?: RotateInput;
+  anchor?: HandAnchor;
+  buttons?: GamepadButtonInput[];
 }
 
 /**
@@ -217,6 +268,12 @@ export interface AnimateToResult {
   position: Vec3;
   orientation: Quat;
   actualDuration: number; // actual time taken in seconds
+}
+
+/** Result of animate_to with `moves`: each device's pose at the end. */
+export interface AnimateToMovesResult {
+  moves: { device: PoseDeviceId; position: Vec3; orientation: Quat }[];
+  actualDuration: number;
 }
 
 /**
@@ -385,6 +442,22 @@ export type SequenceTarget = string | { name: string; face?: TargetFace };
  */
 export type TargetIntent = 'press' | 'grasp' | 'place' | 'touch';
 
+/** What a target resolver is told about a lookup. */
+export interface TargetResolveContext {
+  /**
+   * The device that acts: a hand for run_sequence; any device for a target
+   * name given as a position (set_transform, look_at, animate_to).
+   */
+  device: DeviceId;
+  anchor: HandAnchor;
+  intent: TargetIntent;
+  /**
+   * Where the lookup is made from (XR-origin): the acting shoulder in
+   * run_sequence ("the face toward the body"), the device elsewhere.
+   */
+  from: Vec3;
+}
+
 /** What a target resolver returns, all XR-origin, in metres. */
 export interface ResolvedTarget {
   /** The surface point the anchor should touch. */
@@ -406,16 +479,14 @@ export interface ResolvedTarget {
 export interface TargetResolver {
   resolve(
     target: SequenceTarget,
-    context: {
-      device: 'hand-left' | 'hand-right';
-      anchor: HandAnchor;
-      intent: TargetIntent;
-      /** The acting shoulder (XR-origin): "the face toward the body". */
-      from: Vec3;
-    },
+    context: TargetResolveContext,
   ): ResolvedTarget | null;
-  /** Targets by name, with their box centre and size (XR-origin). */
-  list?(): { name: string; position: Vec3; size?: Vec3 }[];
+  /**
+   * Targets by name, with their box centre and size (XR-origin). `owner`: the
+   * target this one is part of (a UI element's panel); a hand reaching the
+   * target passes into its owner by design.
+   */
+  list?(): { name: string; position: Vec3; size?: Vec3; owner?: string }[];
 }
 
 /**
@@ -542,7 +613,7 @@ export interface CancelSequenceResult {
 export interface ListTargetsResult {
   /** False when the page has registered no target resolver. */
   resolver: boolean;
-  targets: { name: string; position: Vec3; size?: Vec3 }[];
+  targets: { name: string; position: Vec3; size?: Vec3; owner?: string }[];
 }
 
 /**

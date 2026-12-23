@@ -595,7 +595,9 @@ describe('run_sequence', () => {
     test('an unknown target is rejected at dispatch, listing the closest names', async () => {
       await expect(
         sequence(steps({ target: 'buton', anchor: 'index-tip' })),
-      ).rejects.toThrow(/Unknown target 'buton'\. Known targets: button, /);
+      ).rejects.toThrow(
+        /Unknown target 'buton'\. Did you mean 'button'\? Known targets: button, /,
+      );
     });
 
     test('targets are resolved again when their step starts', async () => {
@@ -786,6 +788,57 @@ describe('run_sequence', () => {
         .filter((p) => p[1] - target[1] > 0.002 && p[1] - target[1] < 0.02);
       expect(leaving.length).toBeGreaterThan(2);
       for (const p of leaving) expect(horizontal(p)).toBeLessThan(0.006);
+    });
+
+    test.each([
+      ['knows the panel owns the button: the hand comes straight in', true],
+      [
+        'does not know the panel owns the button: it arcs over the panel',
+        false,
+      ],
+    ])("pressing a panel's button, IWER %s", async (_name, owned) => {
+      // Only a vertical panel facing the player; its box encloses its button (as a UIKit panel's does).
+      for (const name of Object.keys(boxes)) delete boxes[name];
+      boxes.panel = { min: [-0.3, 0.9, -0.62], max: [0.3, 1.4, -0.56] };
+      boxes['start-button'] = {
+        min: [-0.05, 1.1, -0.595],
+        max: [0.05, 1.15, -0.585],
+        normal: [0, 0, 1],
+      };
+      const resolver = boxResolver(boxes);
+      const list = resolver.list!.bind(resolver);
+      device.remote.setTargetResolver({
+        ...resolver,
+        list: () =>
+          list().map((entry) =>
+            owned && entry.name === 'start-button'
+              ? { ...entry, owner: 'panel' }
+              : entry,
+          ),
+      });
+      // The hand starts low, by the hip, and reaches up to the button.
+      device.hands.right!.position.set(0.2, 0.9, -0.3);
+      runFrame();
+      let highest = -Infinity;
+      const result = await run<SequenceResult>(
+        sequence(
+          steps({ target: 'start-button', anchor: 'index-tip', press: {} }),
+        ),
+        {
+          each: () => {
+            highest = Math.max(
+              highest,
+              jointOf('right', XRHandJoint.IndexFingerTip)[1],
+            );
+          },
+        },
+      );
+      if (owned) {
+        expect(result.warnings).toEqual([]);
+        expect(highest).toBeLessThan(1.25);
+      } else {
+        expect(highest).toBeGreaterThan(boxes.panel.max[1]);
+      }
     });
 
     test('a move arcs over a listed obstacle instead of passing through it', async () => {

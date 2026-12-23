@@ -161,6 +161,26 @@ function diffActiveInputSources(session: XRSession): void {
   }
 }
 
+/**
+ * WebXR's "report the exception" for a throwing animation frame callback:
+ * `reportError()` fires the global `error` event (and logs it as uncaught when
+ * nothing handles it), as a browser's XR frame loop does. Without
+ * `reportError()` the exception goes to `console.error`.
+ */
+function reportException(error: unknown): void {
+  const report = (globalThis as { reportError?: (error: unknown) => void })
+    .reportError;
+  if (typeof report === 'function') {
+    try {
+      report.call(globalThis, error);
+      return;
+    } catch {
+      // A host whose reportError throws: fall back to the console.
+    }
+  }
+  console.error(error);
+}
+
 function assertDepthEnabled(session: XRSession): void {
   if (!session[P_SESSION].hasDepth) {
     throw new DOMException(
@@ -520,7 +540,7 @@ export class XRSession extends EventTarget {
               callbacks[i].callback(now, frame);
             }
           } catch (err) {
-            console.error(err);
+            reportException(err);
           }
         }
         this[P_SESSION].currentFrameCallbacks = null;

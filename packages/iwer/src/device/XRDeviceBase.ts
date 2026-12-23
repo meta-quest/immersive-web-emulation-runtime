@@ -18,7 +18,10 @@ import {
 } from '../private.js';
 import { Quaternion, Vector3 } from '../utils/Math.js';
 import type { ControlMode } from '../types/state.js';
-import type { RemoteControlInterface } from '../remote/RemoteControlInterface.js';
+import type {
+  RemoteControlInterface,
+  RemoteControlOptions,
+} from '../remote/RemoteControlInterface.js';
 import { XRController, XRControllerConfig } from './XRController.js';
 import {
   XREnvironmentBlendMode,
@@ -166,6 +169,13 @@ export interface XRDeviceOptions {
    */
   shouldDrawEnvironment: (() => boolean) | null;
   /**
+   * Remote control (`device.remote`): how long, in milliseconds, the device
+   * stays captured once nothing is queued before control goes back to
+   * manual. Defaults to 30000, at most 2147483647; `null` never releases on a timer (the device
+   * stays captured), for hosts that own time.
+   */
+  releaseTimeoutMs: number | null;
+  /**
    * Host mode (see host/types.ts): a native host drives frames through
    * runHostFrame and backs layers with its swapchain. IWER then touches no
    * DOM and emulates no headset pose.
@@ -291,7 +301,10 @@ const rightViewOffsetScratch = vec3.create();
  */
 export interface XRDeviceExtensions {
   /** Creates `device.remote`. Without it `device.remote` is null. */
-  createRemoteControl?(device: XRDeviceBase): RemoteControlInterface;
+  createRemoteControl?(
+    device: XRDeviceBase,
+    options: RemoteControlOptions,
+  ): RemoteControlInterface;
   /** Backs `device.createActionPlayer`. Without it that method throws. */
   createActionPlayer?(
     refSpace: XRReferenceSpace,
@@ -852,7 +865,10 @@ export class XRDeviceBase {
         };
       },
     };
-    this[P_DEVICE].remote = extensions.createRemoteControl?.(this) ?? null;
+    this[P_DEVICE].remote =
+      extensions.createRemoteControl?.(this, {
+        releaseTimeoutMs: deviceOptions.releaseTimeoutMs,
+      }) ?? null;
 
     this[P_DEVICE].updateViews();
     globalThis;
