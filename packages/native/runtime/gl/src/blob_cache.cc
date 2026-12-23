@@ -9,6 +9,7 @@
 
 #include <cstdio>
 #include <cstring>
+#include <ctime>
 #include "../../compat/iwn_posix.h"
 
 namespace iwn::gl {
@@ -33,7 +34,35 @@ bool WriteU32(FILE* f, uint32_t v) {
 BlobCache::BlobCache(std::string path, std::string invalidationKey, uint64_t maxBytes)
     : path_(std::move(path)), invalidation_key_(std::move(invalidationKey)), max_bytes_(maxBytes) {}
 
+// A process that was killed inside Flush leaves its temporary file, `<file>.<pid>.tmp`, and nobody else uses that name.
+// Those older than an hour go; a younger one may be another session's write in progress.
+void BlobCache::RemoveStaleTemps() {
+  const size_t slash = iwn_last_separator(path_);
+  if (slash == std::string::npos) return;
+  const std::string dir = path_.substr(0, slash), prefix = path_.substr(slash + 1) + ".", suffix = ".tmp";
+  std::vector<std::string> stale;
+  DIR* d = opendir(dir.c_str());
+  if (!d) return;
+  while (const dirent* e = readdir(d)) {
+    const std::string name = e->d_name;
+    if (name.size() <= prefix.size() + suffix.size() || name.compare(0, prefix.size(), prefix) != 0 ||
+        name.compare(name.size() - suffix.size(), suffix.size(), suffix) != 0) {
+      continue;
+    }
+    const std::string pid = name.substr(prefix.size(), name.size() - prefix.size() - suffix.size());
+    if (pid.find_first_not_of("0123456789") != std::string::npos) continue;
+    const std::string file = dir + "/" + name;
+    iwn_stat_t st{};
+    if (iwn_stat(file.c_str(), &st) == 0 && S_ISREG(st.st_mode) && std::time(nullptr) - st.st_mtime > 3600) {
+      stale.push_back(file);
+    }
+  }
+  closedir(d);
+  for (const std::string& file : stale) iwn_unlink(file.c_str());
+}
+
 void BlobCache::Load() {
+  RemoveStaleTemps();
   std::lock_guard<std::mutex> lock(mu_);
   lru_.clear();
   map_.clear();

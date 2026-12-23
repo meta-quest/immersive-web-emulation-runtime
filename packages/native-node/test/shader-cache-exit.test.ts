@@ -16,6 +16,8 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  utimesSync,
+  writeFileSync,
 } from 'node:fs';
 import { availableParallelism, tmpdir } from 'node:os';
 import path from 'node:path';
@@ -80,5 +82,43 @@ test(
     );
     assert.deepEqual(problems, []);
     rmSync(root, { recursive: true, force: true });
+  },
+);
+
+test(
+  'temporary files of sessions that were killed are removed after an hour, and nothing else is',
+  { skip: support.supported ? false : support.reason },
+  async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), 'iwn-cache-stale-'));
+    try {
+      const cache = path.join(dir, 'cache');
+      mkdirSync(cache);
+      const age = (name: string, minutes: number) => {
+        const file = path.join(cache, name);
+        writeFileSync(file, 'partial');
+        const at = Date.now() / 1000 - minutes * 60;
+        utimesSync(file, at, at);
+      };
+      const stale = ['iwn-gl-blobs.bin.1.tmp', 'iwn-gl-blobs.bin.4194304.tmp'];
+      const kept = [
+        'iwn-gl-blobs.bin..tmp',
+        'iwn-gl-blobs.bin.12.tmp.bak',
+        'iwn-gl-blobs.bin.12x.tmp',
+        'iwn-gl-blobs.bin.tmp',
+        'my-iwn-gl-blobs.bin.12.tmp',
+        'other.12.tmp',
+      ];
+      for (const name of [...stale, ...kept]) age(name, 90);
+      age('iwn-gl-blobs.bin.77.tmp', 30); // maybe a session's write in progress
+      await exitOnce(dir, 1);
+      assert.deepEqual(
+        readdirSync(cache)
+          .filter((f) => f !== 'mesa')
+          .sort(),
+        [...kept, 'iwn-gl-blobs.bin', 'iwn-gl-blobs.bin.77.tmp'].sort(),
+      );
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   },
 );

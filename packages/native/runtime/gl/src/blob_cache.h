@@ -51,6 +51,8 @@ class BlobCache {
   static long EglGet(const void* key, long keySize, void* value, long valueSize);
 
  private:
+  void RemoveStaleTemps();
+
   struct Entry {
     std::string key;
     std::vector<uint8_t> value;

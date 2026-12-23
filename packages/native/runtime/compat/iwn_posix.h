@@ -165,7 +165,19 @@ inline std::string iwn_utf8(const wchar_t* wide) {
 using iwn_stat_t = struct _stat64;
 using iwn_off_t = long long;
 inline int iwn_open(const char* path, int flags, int mode = 0) { return _wopen(iwn_wide(path).c_str(), flags, mode); }
-inline int iwn_stat(const char* path, iwn_stat_t* st) { return _wstat64(iwn_wide(path).c_str(), st); }
+inline int iwn_stat(const char* path, iwn_stat_t* st) {
+  const std::wstring wide = iwn_wide(path);
+  const int rc = _wstat64(wide.c_str(), st);
+  // The C runtime takes the times through the local time zone (and a TZ variable) and can be off by hours: st_mtime from
+  // the file system's own UTC time, in 100 ns since 1601, so it compares with time().
+  WIN32_FILE_ATTRIBUTE_DATA data;
+  if (rc == 0 && GetFileAttributesExW(wide.c_str(), GetFileExInfoStandard, &data)) {
+    const unsigned long long ticks =
+        static_cast<unsigned long long>(data.ftLastWriteTime.dwHighDateTime) << 32 | data.ftLastWriteTime.dwLowDateTime;
+    st->st_mtime = static_cast<__time64_t>(ticks / 10000000) - 11644473600;
+  }
+  return rc;
+}
 inline int iwn_access(const char* path, int mode) { return _waccess(iwn_wide(path).c_str(), mode); }
 inline int iwn_unlink(const char* path) { return _wunlink(iwn_wide(path).c_str()); }
 inline int iwn_mkdir(const char* path, int /*mode*/) { return _wmkdir(iwn_wide(path).c_str()); }

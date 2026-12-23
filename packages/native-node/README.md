@@ -171,6 +171,10 @@ Compiled shaders are cached on disk when the host passes `glShaderCacheDir` to `
 safe to share between concurrent processes and are invalidated by a different build, so a reload or a new session
 skips shader compilation. The IWSDK Node runtime passes a per-user cache directory (`IWSDK_GL_CACHE_DIR`).
 
+localStorage is one file per `storageDir` (`iwn/local-storage.kv`) and belongs to one process at a time: two processes
+that use the same `storageDir` overwrite each other's changes. Give each session a directory of its own, as the IWSDK
+Node runtime does.
+
 Known differences from WebGL in Chromium, none of which IWSDK or its examples rely on: ANGLE here accepts a shader
 local that redeclares a function parameter (ESSL forbids it); the WebGL 2 contexts expose no
 `EXT_disjoint_timer_query_webgl2`, `WEBGL_clip_cull_distance` or `WEBGL_compressed_texture_astc` (three.js' KTX2
