@@ -195,7 +195,7 @@ under `IWN_THIRD_PARTY_DIR`:
 | `freetype`  | FreeType                 | 2.14.2                  |
 | `harfbuzz`  | HarfBuzz                 | as in THIRD_PARTY.md    |
 | `brotli`    | Brotli                   | as in THIRD_PARTY.md    |
-| `stb`       | nothings/stb             | 2e2bef46                |
+| `stb`       | nothings/stb             | as in THIRD_PARTY.md    |
 | `libwebp`   | libwebp                  | 1.4.0                   |
 | `libogg`    | libogg                   | 1.3.5                   |
 | `libvorbis` | xiph/vorbis              | main @ 2d79800b         |

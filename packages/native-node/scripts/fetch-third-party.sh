@@ -18,13 +18,20 @@ out=$1
 mkdir -p "$out"
 cd "$out"
 
+# Prints the SHA-256 of <file>.
+sha256() {
+  local actual
+  if command -v sha256sum > /dev/null; then actual=$(sha256sum "$1"); else actual=$(shasum -a 256 "$1"); fi
+  actual=${actual#\\} # GNU sha256sum marks an escaped file name (Windows paths) with a leading backslash
+  echo "${actual%% *}"
+}
+
 # Fails unless <file> has the SHA-256 <expected>.
 check() {
   local file=$1 expected=$2 actual
-  if command -v sha256sum > /dev/null; then actual=$(sha256sum "$file"); else actual=$(shasum -a 256 "$file"); fi
-  actual=${actual#\\} # GNU sha256sum marks an escaped file name (Windows paths) with a leading backslash
-  if [[ "${actual%% *}" != "$expected" ]]; then
-    echo "$0: $file has the wrong SHA-256: expected $expected, got ${actual%% *}" >&2
+  actual=$(sha256 "$file")
+  if [[ "$actual" != "$expected" ]]; then
+    echo "$0: $file has the wrong SHA-256: expected $expected, got $actual" >&2
     exit 1
   fi
 }
@@ -47,7 +54,7 @@ gh() { echo "https://codeload.github.com/$1/tar.gz/$2"; }
 fetch freetype "$(gh freetype/freetype f4205da14867c5387cd6a329b90ee10a6df6eeff)"   # 2.14.2
 fetch harfbuzz "$(gh harfbuzz/harfbuzz da69b6585cad71ff72d06d7563952cbf52b7735a)"   # 14.0.0
 fetch brotli "$(gh google/brotli 028fb5a23661f123017c060daa546b55cf4bde29)"         # 1.2.0
-fetch stb "$(gh nothings/stb 2e2bef463a5b53ddf8bb788e25da6b8506314c08)"             # stb_image 2.30
+fetch stb "$(gh nothings/stb 2e2bef463a5b53ddf8bb788e25da6b8506314c08)"             # stb_image_write 1.16
 fetch libwebp "https://storage.googleapis.com/downloads.webmproject.org/releases/webp/libwebp-1.4.0.tar.gz" \
   61f873ec69e3be1b99535634340d5bde750b2e4447caa1db9f61be3fd49ab1e5
 fetch libogg "https://downloads.xiph.org/releases/ogg/libogg-1.3.5.tar.gz" \
@@ -64,5 +71,13 @@ if [[ ! -d sqlite ]]; then # 3.53.2; the two files the build compiles are checke
   check sqlite-amalgamation-3530200/sqlite3.h 9e69a1353a4288450b0d5239ede11fc7f1f4c8e5eb07491fc8317eacb5b7de7e
   mv sqlite-amalgamation-3530200 sqlite
   rm sqlite.zip
+fi
+# stb_image.h 2.34 is newer than the rest of the stb tree above. Replaced also in a folder from an earlier run.
+stb_image_commit=1da9ade1e66195252114f5da497f244704a6c58d
+stb_image_sha256=dfc2aadda6295f67f677587773f25e5bf8c8ad427ed0db7c518525c91e72e020
+if [[ ! -f stb/stb_image.h || "$(sha256 stb/stb_image.h)" != "$stb_image_sha256" ]]; then
+  curl -fsSL --retry 5 --retry-all-errors -o stb/stb_image.h.tmp "https://raw.githubusercontent.com/nothings/stb/$stb_image_commit/stb_image.h"
+  check stb/stb_image.h.tmp "$stb_image_sha256"
+  mv stb/stb_image.h.tmp stb/stb_image.h
 fi
 echo "IWN_THIRD_PARTY_DIR=$(pwd)"

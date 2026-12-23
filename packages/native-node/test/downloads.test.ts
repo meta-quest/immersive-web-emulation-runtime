@@ -67,11 +67,44 @@ for (const name of ['libwebp', 'libogg', 'zlib', 'sqlite']) {
         env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
       });
       assert.equal(r.status, 1, r.stdout);
-      assert.match(r.stderr, /has the wrong SHA-256: expected [0-9a-f]{64}/);
+      assert.match(
+        r.stderr,
+        new RegExp(`${name}\\S* has the wrong SHA-256: expected [0-9a-f]{64}`),
+      );
       assert.equal(existsSync(path.join(out, name)), false);
     },
   );
 }
+
+test(
+  'fetch-third-party.sh refuses a changed stb_image.h, also in a folder with an older one',
+  { skip: process.platform === 'win32' && 'needs bash' },
+  () => {
+    const bin = path.join(dir, 'bin-stb');
+    const out = path.join(dir, 'out-stb');
+    mkdirSync(bin, { recursive: true });
+    writeFileSync(
+      path.join(bin, 'curl'),
+      '#!/bin/sh\nwhile [ "$1" != -o ]; do shift; done\necho changed > "$2"\n',
+    );
+    chmodSync(path.join(bin, 'curl'), 0o755);
+    for (const d of ALL) mkdirSync(path.join(out, d), { recursive: true });
+    writeFileSync(path.join(out, 'stb/stb_image.h'), 'older');
+    const r = spawnSync('bash', [script, out], {
+      encoding: 'utf8',
+      env: { ...process.env, PATH: `${bin}:${process.env.PATH}` },
+    });
+    assert.equal(r.status, 1, r.stdout);
+    assert.match(
+      r.stderr,
+      /stb_image\.h\.tmp has the wrong SHA-256: expected dfc2aadd/,
+    );
+    assert.equal(
+      readFileSync(path.join(out, 'stb/stb_image.h'), 'utf8'),
+      'older',
+    );
+  },
+);
 
 test("Node's headers and node.lib are checked against SHASUMS256.txt", async () => {
   const good = Buffer.from('node.lib');

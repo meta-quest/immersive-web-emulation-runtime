@@ -386,6 +386,74 @@ test(
   },
 );
 
+// 16x8 pixels, the left half red, the right half green: [what, MIME type, file as base64].
+const IMAGES = [
+  [
+    'PNG, 8-bit RGBA',
+    'image/png',
+    'iVBORw0KGgoAAAANSUhEUgAAABAAAAAICAYAAADwdn+XAAAAHklEQVQoz2P8z8DwnwEPYMQry8DAxEAhGDVgMBgAAP+JAw65yVgoAAAAAElFTkSuQmCC',
+  ],
+  [
+    'PNG, palette',
+    'image/png',
+    'iVBORw0KGgoAAAANSUhEUgAAABAAAAAIAQMAAADKuO3UAAAABlBMVEX/AAAA/wDSh+9xAAAADklEQVQI12Ng+M+ADQEAW7wH+aHHReoAAAAASUVORK5CYII=',
+  ],
+  [
+    'PNG, 16 bits',
+    'image/png',
+    'iVBORw0KGgoAAAANSUhEUgAAABAAAAAIEAIAAAAvhDSDAAAAHklEQVQoz2P8/5+BJMDISJoOJtKMJx2MWjBqAeUAAMvkBA4jIms+AAAAAElFTkSuQmCC',
+  ],
+  [
+    'PNG, interlaced',
+    'image/png',
+    'iVBORw0KGgoAAAANSUhEUgAAABAAAAAICAIAAAEIE9hWAAAANUlEQVQY02P4z8DA8J+BAUIx/mdgYGCAUigcJgYkAJXB5KCookwH6RIodhAjgdMkkq2mmgYAVuUODWkIR2EAAAAASUVORK5CYII=',
+  ],
+  [
+    'JPEG',
+    'image/jpeg',
+    '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAIBAQEBAQIBAQECAgICAgQDAgICAgUEBAMEBgUGBgYFBgYGBwkIBgcJBwYGCAsICQoKCgoKBggLDAsKDAkKCgr/2wBDAQICAgICAgUDAwUKBwYHCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgr/wAARCAAIABADAREAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAACAn/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFgEBAQEAAAAAAAAAAAAAAAAACAkK/8QAFBEBAAAAAAAAAAAAAAAAAAAAAP/aAAwDAQACEQMRAD8AF4pr+KUC2wrv/9k=',
+  ],
+  [
+    'JPEG, progressive',
+    'image/jpeg',
+    '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAIBAQEBAQIBAQECAgICAgQDAgICAgUEBAMEBgUGBgYFBgYGBwkIBgcJBwYGCAsICQoKCgoKBggLDAsKDAkKCgr/2wBDAQICAgICAgUDAwUKBwYHCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgr/wgARCAAIABADAREAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAABwj/xAAWAQEBAQAAAAAAAAAAAAAAAAAHCAn/2gAMAwEAAhADEAAAARcpv6lC3Cv/xAAUEAEAAAAAAAAAAAAAAAAAAAAQ/9oACAEBAAEFAj//xAAUEQEAAAAAAAAAAAAAAAAAAAAQ/9oACAEDAQE/AT//xAAUEQEAAAAAAAAAAAAAAAAAAAAQ/9oACAECAQE/AT//xAAUEAEAAAAAAAAAAAAAAAAAAAAQ/9oACAEBAAY/Aj//xAAUEAEAAAAAAAAAAAAAAAAAAAAQ/9oACAEBAAE/IT//2gAMAwEAAgADAAAAEAP/xAAUEQEAAAAAAAAAAAAAAAAAAAAQ/9oACAEDAQE/ED//xAAUEQEAAAAAAAAAAAAAAAAAAAAQ/9oACAECAQE/ED//xAAUEAEAAAAAAAAAAAAAAAAAAAAQ/9oACAEBAAE/ED//2Q==',
+  ],
+  [
+    'GIF',
+    'image/gif',
+    'R0lGODlhEAAIAPAAAP8AAAD/ACH5BAAAAAAAIf8LSW1hZ2VNYWdpY2sOZ2FtbWE9MC40NTQ1NDUALAAAAAAQAAgAAAIThG+hq4jM3IFLJhoswNly/XlYAQA7',
+  ],
+  [
+    'BMP, 24-bit',
+    'image/bmp',
+    'Qk0KAgAAAAAAAIoAAAB8AAAAEAAAAAgAAAABABgAAAAAAIABAAAAAAAAAAAAAAAAAAAAAAAAAAD/AAD/AAD/AAAAAAAA/0JHUnMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8AAAD/AAD/AAD/AAD/AAD/AAD/AAD/AAD/AP8AAP8AAP8AAP8AAP8AAP8AAP8AAP8A',
+  ],
+] as const;
+for (const [what, type, base64] of IMAGES) {
+  test(`decodes ${what}`, { skip }, async () => {
+    realm!.global.__image = toRealmBuffer(Buffer.from(base64, 'base64'));
+    const px = JSON.parse(
+      await realm!.run<Promise<string>>(`(async () => {
+    const bitmap = await createImageBitmap(new Blob([__image], { type: '${type}' }));
+    const ctx = new OffscreenCanvas(bitmap.width, bitmap.height).getContext('2d');
+    ctx.drawImage(bitmap, 0, 0);
+    const at = (x, y) => [...ctx.getImageData(x, y, 1, 1).data];
+    return JSON.stringify({ size: [bitmap.width, bitmap.height], left: at(3, 4), right: at(12, 4) });
+  })()`),
+    ) as { size: number[]; left: number[]; right: number[] };
+    assert.deepEqual(px.size, [16, 8]);
+    const near = (got: number[], want: number[]) =>
+      assert.ok(
+        got.every(
+          (v, i) => Math.abs(v - want[i]!) <= (type === 'image/jpeg' ? 4 : 0),
+        ),
+        `${got.join()} is not ${want.join()}`,
+      );
+    near(px.left, [255, 0, 0, 255]);
+    near(px.right, [0, 255, 0, 255]);
+  });
+}
+
 test('Canvas 2D draws text with the bundled fonts', { skip }, () => {
   const inked = realm!.run<number>(`(() => {
     const canvas = new OffscreenCanvas(64, 32);

@@ -43,7 +43,7 @@ web/image/
   HEIF. AVIF works only partly on Horizon OS (measured 2026-10-20): a plain 8-bit 4:2:0 file decodes, files
   with an sRGB colour box or alpha + irot fail inside `AImageDecoder_decodeImage` and are reported as
   `unsupported`. IMG-1 does not require AVIF; `BindingConfig::allow_os_formats` (default true: open question)
-  decides whether HEIF/AVIF are attempted at all. stb_image 2.30 is the fallback (and libwebp 1.5.0 on the host).
+  decides whether HEIF/AVIF are attempted at all. stb_image 2.34 is the fallback (and libwebp 1.5.0 on the host).
   Formats are sniffed from bytes; the response MIME type is ignored. Colour values are not converted (no colour
   management, as IMG-6 documents). JPEGs cut before their end-of-image marker fail on every backend (stb would
   return the missing part as grey; it now requires the marker, as AImageDecoder does). A JPEG whose scan data is
@@ -121,7 +121,7 @@ runtime/image/tools/device-test.sh <serial> /tmp/image-android  # core tests, V8
 ```
 
 Third-party sources and test inputs come from the upstream trees under `IWN_THIRD_PARTY_DIR`
-(`-DIWN_THIRD_PARTY_DIR=...`, default `$IWN_THIRD_PARTY_DIR`): `stb/` (stb 2.30), `libwebp/` (libwebp 1.4.0),
+(`-DIWN_THIRD_PARTY_DIR=...`, default `$IWN_THIRD_PARTY_DIR`): `stb/` (stb_image 2.34), `libwebp/` (libwebp 1.4.0),
 `lodepng/` and `libjpeg-turbo/` (layouts in THIRD_PARTY.md), or one by one with `IWN_STB_DIR`, `IWN_LIBWEBP_DIR`,
 `IWN_LODEPNG_DIR` and `IWN_LIBJPEG_TURBO_DIR`. lodepng is required for the tests; without libjpeg-turbo
 or the libwebp examples the tests that need them print `skip`.

@@ -5,7 +5,7 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-// stb_image backend (public domain / MIT, v2.30): PNG, JPEG (baseline, progressive, CMYK/YCCK), GIF (first frame),
+// stb_image backend (public domain / MIT, v2.34): PNG, JPEG (baseline, progressive, CMYK/YCCK), GIF (first frame),
 // BMP. Used for host tests and as a fallback where AImageDecoder is unavailable.
 #include <climits>
 #include <cstring>

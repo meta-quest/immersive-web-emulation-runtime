@@ -9,7 +9,7 @@ ranges of this module, are Unicode data (Unicode-License.txt).
 
 Brotli 1.2.0 decoder: MIT license (Brotli-LICENSE.txt).
 
-stb_image 2.30 and stb_image_write 1.16: MIT license (stb-LICENSE.txt).
+stb_image 2.34 and stb_image_write 1.16: MIT license (stb-LICENSE.txt).
 
 Bundled fonts Roboto Regular, Roboto Bold and Roboto Mono Regular: SIL Open Font License 1.1 (OFL-Roboto.txt,
 OFL-RobotoMono.txt).

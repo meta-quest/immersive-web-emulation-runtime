@@ -34,7 +34,7 @@ set(IWN_THIRD_PARTY_DIR "$ENV{IWN_THIRD_PARTY_DIR}" CACHE PATH "Upstream third-p
 set(IWN_FREETYPE_DIR "${IWN_THIRD_PARTY_DIR}/freetype" CACHE PATH "FreeType source")
 set(IWN_HARFBUZZ_DIR "${IWN_THIRD_PARTY_DIR}/harfbuzz" CACHE PATH "HarfBuzz source")
 set(IWN_BROTLI_DIR "${IWN_THIRD_PARTY_DIR}/brotli" CACHE PATH "Brotli source")
-# stb: upstream nothings/stb @ 2e2bef46 (stb_image 2.30, stb_image_write 1.16). The V8 default follows the runtime
+# stb: upstream nothings/stb (stb_image 2.34, stb_image_write 1.16; THIRD_PARTY.md). The V8 default follows the runtime
 # top level (IWN_V8_DIR) when built as its subdirectory.
 set(_iwn_c2d_stb "${IWN_THIRD_PARTY_DIR}/stb")
 if(IWN_V8_DIR)

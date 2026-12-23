@@ -1,4 +1,4 @@
-stb_image 2.30 and stb_image_write 1.16 (Sean Barrett), used under ALTERNATIVE A (MIT)
+stb_image 2.34 and stb_image_write 1.16 (Sean Barrett), used under ALTERNATIVE A (MIT)
 
 This software is available under 2 licenses -- choose whichever you prefer.
 ------------------------------------------------------------------------------

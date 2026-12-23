@@ -25,7 +25,7 @@ set(IWN_V8_DIR "$ENV{IWN_V8_DIR}" CACHE PATH "Prebuilt V8 (include/, lib/)")
 # Third-party sources (upstream trees, see THIRD_PARTY.md): stb, libwebp, and the test-only lodepng, libjpeg-turbo
 # and its test images, one directory each under IWN_THIRD_PARTY_DIR (-DIWN_THIRD_PARTY_DIR or $IWN_THIRD_PARTY_DIR).
 set(IWN_THIRD_PARTY_DIR "$ENV{IWN_THIRD_PARTY_DIR}" CACHE PATH "Upstream third-party source trees (default: $IWN_THIRD_PARTY_DIR)")
-set(IWN_STB_DIR "${IWN_THIRD_PARTY_DIR}/stb" CACHE PATH "stb (stb_image.h 2.30, stb_image_write.h)")
+set(IWN_STB_DIR "${IWN_THIRD_PARTY_DIR}/stb" CACHE PATH "stb (stb_image.h 2.34, stb_image_write.h)")
 set(IWN_LIBWEBP_DIR "${IWN_THIRD_PARTY_DIR}/libwebp" CACHE PATH "libwebp source tree (1.4.0)")
 set(IWN_LODEPNG_DIR "${IWN_THIRD_PARTY_DIR}/lodepng" CACHE PATH "lodepng (tests only)")
 set(IWN_LIBJPEG_TURBO_DIR "${IWN_THIRD_PARTY_DIR}/libjpeg-turbo" CACHE PATH

@@ -62,7 +62,7 @@ Contents:
   - libvorbis xiph main @ 2d79800b6751dddd4b8b4ad50832faa5ae2a00d9 (BSD-3-Clause)
   - libogg 1.3.5 (BSD-3-Clause)
   - KISS FFT 131.1.0 (BSD-3-Clause)
-  - stb stb_image 2.30, stb_image_write 1.16 (nothings/stb @ 2e2bef463a5b53ddf8bb788e25da6b8506314c08) (MIT OR Unlicense (MIT used))
+  - stb stb_image 2.34 (nothings/stb @ 1da9ade1e66195252114f5da497f244704a6c58d), stb_image_write 1.16 (nothings/stb @ 2e2bef463a5b53ddf8bb788e25da6b8506314c08) (MIT OR Unlicense (MIT used))
   - Skia `SkParseEncodedOrigin.cpp` Skia milestone 103 (BSD-3-Clause)
   - FreeType 2.14.2 (FTL)
   - zlib (inside FreeType) 1.3.1 (Zlib), inside FreeType
@@ -3121,13 +3121,13 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE
 USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ==============================================================================
-stb stb_image 2.30, stb_image_write 1.16 (nothings/stb @ 2e2bef463a5b53ddf8bb788e25da6b8506314c08) (MIT OR Unlicense (MIT used))
+stb stb_image 2.34 (nothings/stb @ 1da9ade1e66195252114f5da497f244704a6c58d), stb_image_write 1.16 (nothings/stb @ 2e2bef463a5b53ddf8bb788e25da6b8506314c08) (MIT OR Unlicense (MIT used))
 ==============================================================================
 
 Source: https://github.com/nothings/stb
 Ships in: the template APK (native code / assets)
 
-stb_image 2.30 and stb_image_write 1.16 (Sean Barrett), used under ALTERNATIVE A (MIT)
+stb_image 2.34 and stb_image_write 1.16 (Sean Barrett), used under ALTERNATIVE A (MIT)
 
 This software is available under 2 licenses -- choose whichever you prefer.
 ------------------------------------------------------------------------------
@@ -3225,7 +3225,7 @@ ranges of this module, are Unicode data (Unicode-License.txt).
 
 Brotli 1.2.0 decoder: MIT license (Brotli-LICENSE.txt).
 
-stb_image 2.30 and stb_image_write 1.16: MIT license (stb-LICENSE.txt).
+stb_image 2.34 and stb_image_write 1.16: MIT license (stb-LICENSE.txt).
 
 Bundled fonts Roboto Regular, Roboto Bold and Roboto Mono Regular: SIL Open Font License 1.1 (OFL-Roboto.txt,
 OFL-RobotoMono.txt).

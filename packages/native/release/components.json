@@ -361,7 +361,7 @@
       "id": "stb",
       "name": "stb",
       "thirdPartyName": "stb_image",
-      "version": "stb_image 2.30, stb_image_write 1.16 (nothings/stb @ 2e2bef463a5b53ddf8bb788e25da6b8506314c08)",
+      "version": "stb_image 2.34 (nothings/stb @ 1da9ade1e66195252114f5da497f244704a6c58d), stb_image_write 1.16 (nothings/stb @ 2e2bef463a5b53ddf8bb788e25da6b8506314c08)",
       "license": "MIT OR Unlicense (MIT used)",
       "ships": "apk",
       "source": "https://github.com/nothings/stb",
