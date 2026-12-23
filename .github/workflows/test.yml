@@ -105,7 +105,7 @@ jobs:
       - if: steps.bundle.outputs.ready == 'true'
         run: packages/native/web/webgl/cts/fetch-cts.sh
       - if: steps.bundle.outputs.ready == 'true'
-        run: pnpm --filter @iwer/native-node run test:cts -- --json cts-report.json
+        run: pnpm --filter @iwer/native-node run test:cts --json "$PWD/cts-report.json"
       # The tarballs an app installs (native-node depends on that exact @iwer/native and optionally on the bundle).
       - if: steps.bundle.outputs.ready == 'true'
         run: mkdir -p "$RUNNER_TEMP/pack" && pnpm --filter @iwer/native --filter @iwer/native-node --filter @iwer/angle-${{ matrix.platform }} exec pnpm pack --pack-destination "$RUNNER_TEMP/pack"

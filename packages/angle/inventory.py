@@ -29,12 +29,18 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 NINJA = "ninja"  # set in main(): ANGLE's own ninja (1.12, with `-t inputs`)
 
-# Notices recognised in file headers, most specific first.
+# Copyleft notices, looked for in the whole file, most specific first. A line break and a comment marker may stand between
+# the words. A GPL text passes only with one of the exceptions named here; the word "exception" alone means nothing.
+COPYLEFT_NOTICES = [
+    ("SGI-B-2.0", re.compile(r"SGI\W+FREE\W+SOFTWARE\W+LICENSE\W+B", re.I)),
+    ("GPL-3.0-or-later WITH Bison-exception-2.2", re.compile(r"special\W+exception.{0,400}\bBison\b", re.I | re.S)),
+    ("GPL-3.0-or-later WITH GCC-exception-3.1", re.compile(r"GCC\W+Runtime\W+Library\W+Exception", re.I)),
+    ("LGPL", re.compile(r"GNU\W+(Lesser|Library)\W+General\W+Public\W+License", re.I)),
+    ("AGPL", re.compile(r"GNU\W+Affero\W+General\W+Public\W+License", re.I)),
+    ("GPL", re.compile(r"GNU\W+General\W+Public\W+License", re.I)),
+]
+# The other notices, recognised in file headers.
 NOTICES = [
-    ("SGI-B-2.0", re.compile(r"SGI FREE SOFTWARE LICENSE B", re.I)),
-    ("GPL-3.0-or-later WITH Bison-exception-2.2", re.compile(r"special exception.{0,400}Bison", re.I | re.S)),
-    ("LGPL", re.compile(r"GNU (Lesser|Library) General Public License", re.I)),
-    ("GPL", re.compile(r"GNU General Public License(?!.*exception)", re.I)),
     ("Apache-2.0", re.compile(r"Apache License,? Version 2\.0|SPDX-License-Identifier:\s*Apache-2\.0", re.I)),
     ("MIT", re.compile(r"Permission is hereby granted, free of charge|SPDX-License-Identifier:\s*MIT\b", re.I)),
     ("BSD-3-Clause", re.compile(r"Neither the name of|SPDX-License-Identifier:\s*BSD-3-Clause", re.I)),
@@ -43,28 +49,38 @@ NOTICES = [
     ("ISC", re.compile(r"Permission to use, copy, modify, and(/or)? distribute this software for any|SPDX-License-Identifier:\s*ISC", re.I)),
     ("public-domain", re.compile(r"\bpublic domain\b|SPDX-License-Identifier:\s*(Unlicense|CC0)", re.I)),
 ]
-DENY = {"SGI-B-2.0", "GPL", "LGPL"}
+COPYLEFT = re.compile(r"[AL]?GPL|SGI-B", re.I)
+# GPL code that may be linked into any program, by SPDX name: Bison's parsers, GCC's runtime, the kernel's UAPI headers.
+LINKING_EXCEPTIONS = re.compile(r"\bL?GPL-[\w.+-]+ WITH (Bison-exception-2\.2|GCC-exception-3\.1|Linux-syscall-note)(?![\w.-])")
 
 
 def denied(notice):
-    """A copyleft notice without a linking exception (GPL/LGPL WITH an exception is reported for review instead)."""
-    if not notice:
-        return False
-    if "WITH" in notice:
-        return False
-    return any(re.search(rf"\b{d}\b", notice) for d in DENY) or notice.startswith(("GPL-", "LGPL-"))
+    """A copyleft notice without one of LINKING_EXCEPTIONS (with one, it is reported for review instead)."""
+    return bool(notice and COPYLEFT.search(LINKING_EXCEPTIONS.sub("", notice)))
+
+
 SPDX = re.compile(r"SPDX-License-Identifier:\s*([A-Za-z0-9.+\- ()]+?)\s*(\*/|$)", re.M)
 
 
 def notice_of(path):
     try:
         with open(path, "r", errors="replace") as f:
-            head = f.read(6000)
+            text = f.read()
     except OSError:
         return None
+    head = text[:6000]
     m = SPDX.search(head)
-    if m:
-        return m.group(1).strip()
+    spdx = m.group(1).strip() if m else None
+    # Every copyleft notice counts, also below a permissive SPDX line: a file can carry somebody else's code.
+    found = [name for name, rx in COPYLEFT_NOTICES if rx.search(text)]
+    if spdx and COPYLEFT.search(spdx):
+        found = [spdx] + [name for name in found if "WITH" not in name]
+    if any("WITH" in name for name in found):
+        found = [name for name in found if name != "GPL"]  # the text the exception belongs to
+    if found:
+        return " AND ".join(found)
+    if spdx:
+        return spdx
     for name, rx in NOTICES:
         if rx.search(head):
             return name

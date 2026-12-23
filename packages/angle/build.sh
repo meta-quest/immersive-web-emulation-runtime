@@ -63,13 +63,30 @@ log() { printf '[build.sh %s] %s\n' "$(date +%H:%M:%S)" "$*" >&2; }
 python=${IWN_PYTHON:-python3}
 if ! "$python" -c '' 2> /dev/null; then python=python; fi
 
+# Runs a download again when it fails: five times in all, over about two minutes.
+retry() {
+  local n
+  for n in 1 2 3 4; do
+    "$@" && return 0
+    log "attempt $n failed, trying again: $1 ${2:-}"
+    sleep $((n * 12))
+  done
+  "$@"
+}
+
+# On CI (GitHub sets CI=true; its runners guarantee 14 GB): deletes what the rest of the build does not read. Locally it
+# stays, so a second run does not download it again.
+prune() {
+  if [ "${CI:-}" = true ]; then rm -rf "$@"; fi
+}
+
 # A shallow clone of one pinned commit (re-used when it is already checked out).
 fetch() { # dir url commit
   local dir=$1 url=$2 commit=$3
   [ -d "$dir/.git" ] || git init -q "$dir"
   if [ "$(git -C "$dir" rev-parse -q --verify HEAD 2>/dev/null || true)" != "$commit" ]; then
     log "fetch $url @ $commit"
-    git -C "$dir" fetch -q --depth 1 "$url" "$commit"
+    retry git -C "$dir" fetch -q --depth 1 "$url" "$commit"
     git -C "$dir" checkout -q --detach FETCH_HEAD
   fi
 }
@@ -153,7 +170,17 @@ win_dynamic_crt() {
 sync_angle() {
   fetch "$work/depot_tools" "$DEPOT_TOOLS_GIT" "$DEPOT_TOOLS_COMMIT"
   export PATH="$work/depot_tools:$PATH" DEPOT_TOOLS_UPDATE=0 DEPOT_TOOLS_METRICS=0
-  [ "$platform" = win32-x64 ] && export DEPOT_TOOLS_WIN_TOOLCHAIN=0 # the installed Visual Studio
+  if [ "$platform" = win32-x64 ]; then
+    export DEPOT_TOOLS_WIN_TOOLCHAIN=0 # the installed Visual Studio
+    # Every git of this build: ANGLE's checkout has paths over 260 characters, and its files keep their line endings.
+    export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=core.longpaths GIT_CONFIG_VALUE_0=true GIT_CONFIG_KEY_1=core.autocrlf GIT_CONFIG_VALUE_1=false
+    # gclient's hooks run "python3" through cmd.exe, which does not see every python3 Git Bash does.
+    if ! cmd.exe //c "python3 -c 0" > /dev/null 2>&1; then
+      mkdir -p "$work/bin"
+      printf '@python %%*\r\n' > "$work/bin/python3.bat"
+      export PATH="$work/bin:$PATH"
+    fi
+  fi
   # win_sdk_for_pin's and win_dynamic_crt's edits from an earlier run, undone so gclient finds the dependency clean
   [ -d "$work/angle-root/angle/build/.git" ] && git -C "$work/angle-root/angle/build" checkout -q -- .
   # A Mac that blocks downloaded binaries (IWN_DARWIN_SPLIT=sync) also blocks the CIPD client depot_tools' vpython3
@@ -169,7 +196,8 @@ sync_angle() {
     printf '%s %s\n' "${IWN_CLANG_CIPD%@*}" "${IWN_CLANG_CIPD#*@}" > "$work/clang.ensure"
     cipd ensure -root "$clang_dir" -ensure-file "$work/clang.ensure"
   fi
-  # The solution, without ANGLE's OpenCL/Dawn dependencies.
+  # The solution, without ANGLE's OpenCL/Dawn dependencies and the hooks that download what the gn args turn off
+  # (enable_rust=false, use_sysroot=false): a custom hook without an action switches the one of that name off.
   local target_os='[]'
   [ "$platform" = win32-x64 ] && target_os='["win"]'
   cat > "$root/.gclient" << EOF
@@ -179,6 +207,7 @@ solutions = [{
   "deps_file": "DEPS",
   "managed": False,
   "custom_vars": {"checkout_angle_cl_deps": False, "checkout_angle_dawn_deps": False},
+  "custom_hooks": [{"name": "rust"}, {"name": "sysroot_x86"}, {"name": "sysroot_x64"}],
 }]
 target_os = $target_os
 EOF
@@ -191,13 +220,19 @@ EOF
   [ -n "$clang_dir" ] && hooks=(--nohooks --ignore-dep-type=gcs)
   # A Mac that cannot run downloaded binaries (IWN_DARWIN_SPLIT): no CIPD/GCS dependencies and no hooks.
   [ "${IWN_DARWIN_SPLIT:-}" = sync ] && hooks=(--nohooks --ignore-dep-type=cipd --ignore-dep-type=gcs)
+  # The sync runs gsutil.py many times at once, and the first run installs gsutil under a lock the others wait only
+  # 30 seconds for: installed here, before them.
+  if [ ${#hooks[@]} = 0 ]; then "$python" "$work/depot_tools/gsutil.py" version >&2 || log "gsutil.py version failed"; fi
   # (macOS /bin/bash 3.2: an empty array expanded under set -u is an error)
-  (cd "$root" && gclient sync --no-history --shallow -j 8 ${hooks[@]+"${hooks[@]}"})
+  (cd "$root" && retry gclient sync --no-history --shallow -j 8 ${hooks[@]+"${hooks[@]}"})
   if [ -n "$clang_dir" ] || [ "${IWN_DARWIN_SPLIT:-}" = sync ]; then
     # The hooks ANGLE's build needs besides the clang and sysroot downloads.
     (cd "$root/angle" && "$python" build/util/lastchange.py -o build/util/LASTCHANGE &&
       "$python" build/util/lastchange.py -m GPU_LISTS_VERSION --revision-id-only --header gpu/config/gpu_lists_version.h 2> /dev/null || true)
   fi
+  # Test suites and SwiftShader's compilers (3 GB); the gn args turn both off.
+  prune "$root/angle/third_party/VK-GL-CTS/src" "$root/angle/third_party/SwiftShader/tests" \
+    "$root/angle/third_party/SwiftShader/third_party/llvm-16.0" "$root/angle/third_party/SwiftShader/third_party/llvm-10.0"
 }
 
 build_angle() {
@@ -216,6 +251,8 @@ build_angle() {
     # ANGLE hands its shader compile/link tasks to the embedder (the addon runs them on threads with a 64 MB stack on
     # every host; ANGLE's own pool gets the OS default stack, 512 KB on macOS, and its translator overflowed it)
     'angle_delegate_workers=true'
+    # ANGLE's .gn asks for siso, which writes no .ninja_deps: inventory.py reads the headers from there
+    'use_siso=false'
   )
   case "$platform" in
     linux-x64) args+=('target_os="linux"' 'target_cpu="x64"' 'angle_enable_vulkan=true' 'angle_use_x11=false'
@@ -234,6 +271,14 @@ build_angle() {
     exit 0
   fi
   local outdir="$root/angle/out/$platform"
+  # gn and ninja from ANGLE's DEPS, not depot_tools' wrappers of the same names: those need depot_tools' own Python, which
+  # DEPOT_TOOLS_UPDATE=0 leaves out.
+  local gn_bin ninja_bin="$root/angle/third_party/ninja/ninja"
+  case "$platform" in
+    linux-x64) gn_bin="$root/angle/buildtools/linux64/gn" ;;
+    win32-x64) gn_bin="$root/angle/buildtools/win/gn.exe" ninja_bin+=.exe ;;
+    darwin-arm64) gn_bin="$root/angle/buildtools/mac/gn" ;;
+  esac
   if [ "${IWN_DARWIN_SPLIT:-}" = gn ]; then
     gen_darwin_elsewhere "${args[@]}"
     return
@@ -242,10 +287,27 @@ build_angle() {
     unpack_darwin_ninja "$outdir"
   else
     log "gn gen ${args[*]}"
-    (cd "$root/angle" && gn gen "$outdir" --args="${args[*]}")
+    # In a file: on Windows, quotes in an argument would not survive the way from Git Bash to gn.exe.
+    mkdir -p "$outdir"
+    printf '%s\n' "${args[@]}" > "$outdir/args.gn"
+    if [ "$platform" = darwin-arm64 ]; then
+      # ANGLE compiles its internal Metal shaders during the build, and fails when Xcode has no Metal compiler (a separate
+      # download since Xcode 26). Without it they compile at run time, as in the split build below.
+      local gni=src/libANGLE/renderer/metal/metal_backend.gni
+      git -C "$root/angle" checkout -q -- "$gni" # an earlier run's edit
+      if ! { xcrun metal --version && xcrun metallib --version; } > /dev/null 2>&1; then
+        log "no Metal compiler: ANGLE's internal shaders compile at run time"
+        metal_note="; Metal internal shaders compiled at run time"
+        sed 's/^metal_internal_shader_compilation_supported =/metal_internal_shader_compilation_supported = false \&\&/' \
+          "$root/angle/$gni" > "$work/metal_backend.gni"
+        grep -q '^metal_internal_shader_compilation_supported = false' "$work/metal_backend.gni"
+        cp "$work/metal_backend.gni" "$root/angle/$gni"
+      fi
+    fi
+    (cd "$root/angle" && "$gn_bin" gen "$outdir")
     # win32-x64: every compile must use the dynamic CRT (win_dynamic_crt); a /MT left anywhere would link the static
     # runtime into the DLLs again.
-    if [ "$platform" = win32-x64 ] && grep -rlE -- '(^| )/MTd?( |$)' --include='*.ninja' "$outdir" > "$work/mt-ninja.txt"; then
+    if [ "$platform" = win32-x64 ] && grep -rlE --include='*.ninja' -e '(^| )/MTd?( |$)' "$outdir" > "$work/mt-ninja.txt"; then
       echo "build.sh: these ninja files still compile with the static CRT (/MT):" >&2
       head "$work/mt-ninja.txt" >&2
       exit 1
@@ -260,7 +322,7 @@ build_angle() {
   if [ "${IWN_DARWIN_SPLIT:-}" = build ]; then
     ninja -C "$outdir" -j "$jobs" libEGL libGLESv2
   else
-    autoninja -C "$outdir" -j "$jobs" libEGL libGLESv2
+    "$ninja_bin" -C "$outdir" -j "$jobs" libEGL libGLESv2
   fi
   case "$platform" in
     linux-x64) cp "$outdir/libEGL_angle.so" "$outdir/libGLESv2_angle.so" "$out/" ;;
@@ -274,8 +336,6 @@ build_angle() {
   mkdir -p "$out/include/platform" && cp "$root/angle/include/platform/PlatformMethods.h" "$out/include/platform/"
   find "$out/include" -name .clang-format -delete # ANGLE's formatter settings, not headers
   # Every source file compiled into the two libraries (for THIRD_PARTY.json).
-  local ninja_bin="$root/angle/third_party/ninja/ninja"
-  [ -f "$ninja_bin.exe" ] && ninja_bin="$ninja_bin.exe"
   [ -x "$ninja_bin" ] || ninja_bin=ninja
   # (tr: ninja.exe writes CRLF on Windows)
   "$ninja_bin" -C "$outdir" -t inputs libEGL libGLESv2 2> /dev/null | tr -d '\r' | grep -E '\.(c|cc|cpp|mm|m)$' | sort -u > "$work/angle-sources-$platform.txt" || true
@@ -395,6 +455,11 @@ build_llvm() {
   fetch "$work/llvm-project" "$LLVM_GIT" "$LLVM_COMMIT"
   [ -x "$work/prefix/llvm/bin/llvm-config" ] && return 0
   log "LLVM (static, X86 only)"
+  local dir
+  for dir in "$work"/llvm-project/*/; do
+    case "$(basename "$dir")" in llvm | cmake | third-party | libc) ;; *) prune "$dir" ;; esac
+  done
+  prune "$work/llvm-project/llvm/test" "$work/llvm-project/llvm/unittests"
   # No zlib/zstd/libxml2/terminfo: nothing of LLVM's own optional dependencies ends up in lavapipe.
   cmake -S "$work/llvm-project/llvm" -B "$work/build/llvm" -G Ninja -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_INSTALL_PREFIX="$work/prefix/llvm" -DLLVM_TARGETS_TO_BUILD=X86 -DLLVM_ENABLE_PROJECTS= \
@@ -405,6 +470,8 @@ build_llvm() {
   ninja -C "$work/build/llvm" -j "$jobs" llvm-config install-llvm-headers install-llvm-libraries install-cmake-exports
   mkdir -p "$work/prefix/llvm/bin"
   cp "$work/build/llvm/bin/llvm-config" "$work/prefix/llvm/bin/"
+  # Installed: the objects and libraries can go. inventory.py still reads the ninja files and the generated sources.
+  if [ "${CI:-}" = true ]; then find "$work/build/llvm" -type f \( -name '*.o' -o -name '*.a' \) -delete; fi
 }
 
 # Mesa's Vulkan drivers compile their internal shaders with glslangValidator: built from the glslang ANGLE's DEPS pin.
@@ -549,7 +616,7 @@ for f in "${files[@]}"; do printf '%s %s %s\n' "$(size "$out/$f")" "$(sha256 "$o
   if [ -n "${IWN_DARWIN_SPLIT:-}" ]; then
     echo "ANGLE toolchain: $(clang --version | head -1) ($(xcode-select -p)); ninja files from gn on another host (IWN_DARWIN_SPLIT); Metal internal shaders compiled at run time"
   else
-    echo "ANGLE toolchain: ${IWN_CLANG_CIPD:-${IWN_CLANG_DIR:-Chromium prebuilt clang (ANGLE DEPS)}}"
+    echo "ANGLE toolchain: ${IWN_CLANG_CIPD:-${IWN_CLANG_DIR:-Chromium prebuilt clang (ANGLE DEPS)}}${metal_note:-}"
   fi
   if [ -n "${win_sdk_note:-}" ]; then
     echo "Windows: ${IWN_MSVC_VERSION:-the installed Visual Studio}, $win_sdk_note; dynamic C runtime (/MD, not shipped)"
@@ -557,7 +624,8 @@ for f in "${files[@]}"; do printf '%s %s %s\n' "$(size "$out/$f")" "$(sha256 "$o
 } > "$out/BUNDLE.txt"
 
 log "licenses and THIRD_PARTY.json"
-"$python" "$here/inventory.py" --platform "$platform" --work "$work" --out "$out"
+# UTF-8 for every file it reads and writes: Python on Windows would use the system's code page.
+PYTHONUTF8=1 "$python" "$here/inventory.py" --platform "$platform" --work "$work" --out "$out"
 rm -f "$out/.iwn-angle-bundle"
 log "done: $out"
 cat "$out/BUNDLE.files" >&2

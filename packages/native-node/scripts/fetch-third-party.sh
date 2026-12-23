@@ -36,7 +36,7 @@ fetch() {
   if [[ -d "$dir" ]]; then return; fi
   rm -rf "$dir.tmp"
   mkdir -p "$dir.tmp"
-  curl -fsSL -o "$dir.tar.gz" "$url"
+  curl -fsSL --retry 5 --retry-all-errors -o "$dir.tar.gz" "$url"
   if [[ -n "$sha256" ]]; then check "$dir.tar.gz" "$sha256"; fi
   tar -xz -C "$dir.tmp" --strip-components=1 < "$dir.tar.gz"
   rm "$dir.tar.gz"
@@ -58,7 +58,7 @@ fetch zlib "https://github.com/madler/zlib/releases/download/v1.3.1/zlib-1.3.1.t
   9a93b2b7dfdac77ceba5a558a580e74667dd6fede4585b91eefb60f03b72df23 # Windows only (crc32)
 if [[ ! -d sqlite ]]; then # 3.53.2; the two files the build compiles are checked
   rm -rf sqlite-amalgamation-3530200
-  curl -fsSL -o sqlite.zip "https://www.sqlite.org/2026/sqlite-amalgamation-3530200.zip"
+  curl -fsSL --retry 5 --retry-all-errors -o sqlite.zip "https://www.sqlite.org/2026/sqlite-amalgamation-3530200.zip"
   unzip -q sqlite.zip
   check sqlite-amalgamation-3530200/sqlite3.c 0a409f1633283fa31a9126b11fbfd64a1991c5d30defad07e5745d4667f5e23d
   check sqlite-amalgamation-3530200/sqlite3.h 9e69a1353a4288450b0d5239ede11fc7f1f4c8e5eb07491fc8317eacb5b7de7e

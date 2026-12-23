@@ -114,6 +114,120 @@ test(
   },
 );
 
+// What a file says, the notice the scan finds, and whether the gate refuses it.
+const GPL = 'under the terms of the GNU General Public License as published';
+const NOTICES: Array<[string, string, string | null, boolean]> = [
+  ['a plain GPL notice', `/* ${GPL} */`, 'GPL', true],
+  [
+    '"exception" later on the line',
+    '/* GNU General Public License (see the exception list below) */',
+    'GPL',
+    true,
+  ],
+  [
+    'an exception nobody named',
+    `/* ${GPL}. As a special exception, you may link it into your own programs. */`,
+    'GPL',
+    true,
+  ],
+  [
+    'a name wrapped over two lines',
+    '/* under the terms of the GNU General\n * Public License */',
+    'GPL',
+    true,
+  ],
+  [
+    'the LGPL, wrapped',
+    '// GNU Lesser General Public\n// License',
+    'LGPL',
+    true,
+  ],
+  ['the AGPL', '/* GNU Affero General Public License */', 'AGPL', true],
+  [
+    'GPL text below a permissive SPDX line',
+    `// SPDX-License-Identifier: MIT\n/* ${GPL} */`,
+    'GPL',
+    true,
+  ],
+  [
+    'GPL text far down in the file',
+    `/* Neither the name of */\n${'int x;\n'.repeat(2000)}/* ${GPL} */`,
+    'GPL',
+    true,
+  ],
+  [
+    'an SPDX exception nobody named',
+    '// SPDX-License-Identifier: GPL-2.0-only WITH Some-exception-1.0',
+    'GPL-2.0-only WITH Some-exception-1.0',
+    true,
+  ],
+  [
+    'a named SPDX exception next to plain GPL',
+    '// SPDX-License-Identifier: GPL-2.0 WITH Linux-syscall-note AND GPL-3.0-only',
+    'GPL-2.0 WITH Linux-syscall-note AND GPL-3.0-only',
+    true,
+  ],
+  [
+    "Bison's parsers",
+    `/* ${GPL}\n   As a special exception, you may create a larger work that contains\n   part or all of the Bison parser skeleton */`,
+    'GPL-3.0-or-later WITH Bison-exception-2.2',
+    false,
+  ],
+  [
+    "GCC's runtime",
+    `// ${GPL}\n// permissions described in the GCC Runtime Library Exception`,
+    'GPL-3.0-or-later WITH GCC-exception-3.1',
+    false,
+  ],
+  [
+    "the LGPL next to Bison's exception",
+    `/* ${GPL}\n   As a special exception, the Bison parser skeleton */\n/* GNU Lesser General Public License */`,
+    'GPL-3.0-or-later WITH Bison-exception-2.2 AND LGPL',
+    true,
+  ],
+  [
+    'the AGPL below a named SPDX exception',
+    '/* SPDX-License-Identifier: GPL-2.0 WITH Linux-syscall-note */\n/* GNU Affero General Public License */',
+    'GPL-2.0 WITH Linux-syscall-note AND AGPL',
+    true,
+  ],
+  [
+    'a kernel UAPI header',
+    '/* SPDX-License-Identifier: GPL-2.0 WITH Linux-syscall-note */',
+    'GPL-2.0 WITH Linux-syscall-note',
+    false,
+  ],
+  [
+    "LLVM's Apache exception",
+    '// SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception',
+    'Apache-2.0 WITH LLVM-exception',
+    false,
+  ],
+  ['a permissive notice', '/* Neither the name of */', 'BSD-3-Clause', false],
+];
+
+test(
+  'refuses copyleft notices without a named linking exception',
+  { skip },
+  () => {
+    const files = NOTICES.map(([, text], n) => {
+      const file = path.join(dir, `notice-${n}.c`);
+      writeFileSync(file, `${text}\n`);
+      return file;
+    });
+    const r = inventory(
+      'exit 1',
+      `[[n, i.denied(n)] for n in map(i.notice_of, ${JSON.stringify(files)})]`,
+    );
+    assert.equal(r.status, 0, r.stderr);
+    const got = JSON.parse(r.stdout) as Array<[string | null, boolean]>;
+    assert.deepEqual(
+      NOTICES.map(([what], n) => [what, ...got[n]!]),
+      NOTICES.map(([what, , notice, denied]) => [what, notice, denied]),
+    );
+  },
+);
+
 for (const [what, script, expression, message] of [
   [
     'the header query fails',

@@ -11,7 +11,7 @@ set -euo pipefail
 COMMIT="${1:-193020cd37c3ad6aa068805ef7fb7eca187734b5}"
 DEST="${IWN_WEBGL_CTS:-$HOME/.cache/iwn-webgl-cts}"
 mkdir -p "$DEST/sdk-tests"
-curl -sSf -o "$DEST/tests.tar.gz" \
+curl -sSf --retry 5 --retry-all-errors -o "$DEST/tests.tar.gz" \
   "https://chromium.googlesource.com/external/khronosgroup/webgl/+archive/${COMMIT}/sdk/tests.tar.gz"
 tar -xzf "$DEST/tests.tar.gz" -C "$DEST/sdk-tests"
 echo "commit ${COMMIT}" > "$DEST/REVISION"
