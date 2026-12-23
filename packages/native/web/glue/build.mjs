@@ -22,6 +22,9 @@ mkdirSync(out, { recursive: true });
 // whatwg-url is used as is, but three of its dependencies are swapped at build time for small shims
 // (see src/shims/*.ts and THIRD_PARTY.md): tr46's UTS #46 table, @exodus/bytes' legacy encodings, and
 // whatwg-url's own load-time TextEncoder/TextDecoder construction.
+/** Whether whatwg-url's own code imports it; esbuild names the importer with the system's path separator. */
+export const fromWhatwgUrl = (importer) =>
+  /[\\/]whatwg-url[\\/]lib[\\/]/.test(importer);
 const shims = {
   name: 'iwn-glue-shims',
   setup(b) {
@@ -34,9 +37,7 @@ const shims = {
       shim('empty.ts'),
     );
     b.onResolve({ filter: /^\.\/encoding$/ }, (args) =>
-      args.importer.includes(`whatwg-url${'/'}lib`)
-        ? shim('whatwg-url-encoding.ts')
-        : undefined,
+      fromWhatwgUrl(args.importer) ? shim('whatwg-url-encoding.ts') : undefined,
     );
   },
 };

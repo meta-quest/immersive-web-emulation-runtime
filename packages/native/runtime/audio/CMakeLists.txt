@@ -74,9 +74,20 @@ set(IWN_VORBIS_SOURCES ${IWN_LIBOGG_DIR}/src/bitwise.c ${IWN_LIBOGG_DIR}/src/fra
 foreach(_f IN LISTS _iwn_vorbis_files)
   list(APPEND IWN_VORBIS_SOURCES ${IWN_LIBVORBIS_DIR}/lib/${_f}.c)
 endforeach()
+# libogg's release has only include/ogg/config_types.h.in, which its own build fills in; os_types.h needs the result on
+# Linux and Android (every compiler here has the stdint types).
+set(INCLUDE_INTTYPES_H 1)
+set(INCLUDE_STDINT_H 1)
+set(INCLUDE_SYS_TYPES_H 1)
+foreach(_bits 16 32 64)
+  set(SIZE${_bits} int${_bits}_t)
+  set(USIZE${_bits} uint${_bits}_t)
+endforeach()
+set(_iwn_ogg_config ${CMAKE_CURRENT_BINARY_DIR}/libogg)
+configure_file(${IWN_LIBOGG_DIR}/include/ogg/config_types.h.in ${_iwn_ogg_config}/ogg/config_types.h @ONLY)
 add_library(iwn_audio_vorbis STATIC ${IWN_VORBIS_SOURCES})
 target_include_directories(iwn_audio_vorbis
-  PUBLIC ${IWN_LIBOGG_DIR}/include ${IWN_LIBVORBIS_DIR}/include
+  PUBLIC ${IWN_LIBOGG_DIR}/include ${_iwn_ogg_config} ${IWN_LIBVORBIS_DIR}/include
   PRIVATE ${IWN_LIBVORBIS_DIR}/lib)
 target_compile_options(iwn_audio_vorbis PRIVATE -w)
 if(IWN_AUDIO_SANITIZE)

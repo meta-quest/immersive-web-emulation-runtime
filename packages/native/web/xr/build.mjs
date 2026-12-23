@@ -12,7 +12,6 @@
 //
 //   node build.mjs [--quiet]
 import { build } from 'esbuild';
-import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -42,13 +41,15 @@ export const buildOptions = {
   nodePaths: [join(here, 'node_modules')],
 };
 
-// IWER's src/version.ts is generated and gitignored: in a fresh checkout, write it with IWER's own prebuild script.
+// IWER's src/version.ts is generated and gitignored: in a fresh checkout, write the line IWER's own prebuild script
+// writes. Without npm: that is npm.cmd on Windows, which Node starts only through a shell.
 export function ensureIwerVersion() {
-  if (existsSync(join(IWER_DIR, 'src/version.ts'))) return;
-  execFileSync('npm', ['run', '--silent', 'prebuild'], {
-    cwd: IWER_DIR,
-    stdio: 'inherit',
-  });
+  const file = join(IWER_DIR, 'src/version.ts');
+  if (existsSync(file)) return;
+  const { version } = JSON.parse(
+    readFileSync(join(IWER_DIR, 'package.json'), 'utf8'),
+  );
+  writeFileSync(file, `export const VERSION = ${JSON.stringify(version)};\n`);
 }
 
 export async function buildXr({ minify = true, write = true } = {}) {

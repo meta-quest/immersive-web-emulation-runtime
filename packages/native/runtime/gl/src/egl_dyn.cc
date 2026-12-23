@@ -368,10 +368,12 @@ bool LoadEgl(std::string* error) {
   }
 #endif
   // Parallel compile/link: GL_KHR_parallel_shader_compile for WebGL, and shader compiles off the JS thread.
+  // Shader variables start at zero, as WebGL requires: ANGLE does that by itself only for its WebGL contexts, and these
+  // are not (see NewContext in egl_context.cc). An output the shader never writes read 255 on an Apple M1.
   {
     const char* cur = getenv("ANGLE_FEATURE_OVERRIDES_ENABLED");
-    const std::string features =
-        std::string(cur && *cur ? std::string(cur) + ":" : std::string()) + "enableParallelCompileAndLink";
+    const std::string features = std::string(cur && *cur ? std::string(cur) + ":" : std::string()) +
+                                 "enableParallelCompileAndLink:forceInitShaderVariables";
 #if defined(_WIN32)
     _putenv_s("ANGLE_FEATURE_OVERRIDES_ENABLED", features.c_str());
 #else

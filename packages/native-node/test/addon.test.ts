@@ -253,6 +253,33 @@ test('WebGL 2 clears and reads back through ANGLE', { skip }, () => {
   assert.equal(pixel[2], 0);
 });
 
+test('shader variables nobody wrote read as zero', { skip }, () => {
+  // WebGL requires it; ANGLE's plain contexts leave them undefined (an unwritten channel read 255 on an Apple M1).
+  const pixel = realm!.run(`(() => {
+    const gl = document.createElement('canvas').getContext('webgl2');
+    const program = gl.createProgram();
+    for (const [type, source] of [
+      [gl.VERTEX_SHADER, 'void main() { gl_Position = vec4(0, 0, 0, 1); gl_PointSize = 64.0; }'],
+      [gl.FRAGMENT_SHADER, \`precision mediump float;
+        vec2 f() { vec2 r = vec2(0); r.x = r.y = 1.0; return r; }
+        void main() { gl_FragColor.ga = f(); }\`],
+    ]) {
+      const shader = gl.createShader(type);
+      gl.shaderSource(shader, source);
+      gl.compileShader(shader);
+      gl.attachShader(program, shader);
+    }
+    gl.linkProgram(program);
+    gl.useProgram(program);
+    gl.viewport(0, 0, 16, 16);
+    gl.drawArrays(gl.POINTS, 0, 1);
+    const px = new Uint8Array(4);
+    gl.readPixels(8, 8, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    return [...px].join() + ' ' + gl.getError();
+  })()`);
+  assert.equal(pixel, '0,255,0,255 0');
+});
+
 test(
   'WebGL 2 draws with a linked program (shaders, attributes, draw validation)',
   { skip },
