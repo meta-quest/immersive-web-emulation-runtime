@@ -114,7 +114,8 @@ packages' prepack check.
 
 The order that keeps CI green: (1) land this with `release.json` empty (the native-node CI job warns and skips);
 (2) dispatch "ANGLE bundles" with `release: true` (on a fork first for a dry run: it needs no secrets); it builds the
-three bundles and publishes the release `angle-bundle-v<BUNDLE_VERSION>` with each bundle that built (one platform's
+three bundles, builds and tests the native-node addon against them on each platform (its tests, an install of the packed
+tarballs into an empty folder, and the WebGL conformance subset; artifacts `native-node-<platform>`), and publishes the release `angle-bundle-v<BUNDLE_VERSION>` with each bundle that built (one platform's
 failure does not hold back the others; a re-run adds the missing one to the same release and keeps the published ones as they are), and its job summary
 prints the `release.json` entries; (3) commit those URLs and SHA-256s to `release.json`, after which the native-node job runs
 on the published linux-x64 bundle and fails if it cannot. Publishing the `@iwer/angle-*` packages to npm (now
@@ -122,7 +123,9 @@ on the published linux-x64 bundle and fails if it cannot. Publishing the `@iwer/
 
 Dry run on a fork, before the first release:
 
-1. Fork the repository; Actions need no secrets. Dispatch "ANGLE bundles" with `release: false` first.
+1. Fork the repository; Actions need no secrets. Dispatch "ANGLE bundles" with `release: false` first. GitHub offers
+   the dispatch button only for workflows on the fork's default branch, so push there. This one run covers every
+   platform's bundle, addon, tests and clean install.
 2. linux-x64: the job runs about an hour; check the uploaded artifact with `node packages/angle/check-bundle.mjs
 linux-x64 <dir>` and its THIRD_PARTY.json (ANGLE, Abseil, libc++, zlib, Zstandard, xxHash, Mesa, LLVM, the loader).
 3. win32-x64: the "Windows SDK" step lists the runner's SDKs; build.sh's log says which it built with and whether it

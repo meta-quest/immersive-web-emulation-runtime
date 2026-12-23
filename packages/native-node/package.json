@@ -1,0 +1,72 @@
+{
+  "name": "@iwer/native-node",
+  "version": "2.10.0",
+  "private": true,
+  "description": "EXPERIMENTAL. The @iwer/native runtime modules (WebGL 2 through a bundled ANGLE, image decode, Canvas 2D, Web Audio, storage) as a Node addon, plus the @iwer/native preludes, for headless hosts such as the IWSDK Node runtime. Linux x64, Windows x64 and macOS arm64, Node 24.",
+  "type": "module",
+  "main": "lib/src/index.js",
+  "types": "lib/src/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./lib/src/index.d.ts",
+      "default": "./lib/src/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "lib/",
+    "!lib/**/*.map",
+    "prebuilds/*/node-*/iwn_native.node",
+    "README.md",
+    "LICENSE",
+    "THIRD_PARTY_NOTICES.txt"
+  ],
+  "scripts": {
+    "build": "node scripts/build.mjs && pnpm run build:ts",
+    "build:ts": "node -e \"require('fs').rmSync('lib',{recursive:true,force:true})\" && tsc -p tsconfig.build.json",
+    "build:addon": "node scripts/build.mjs",
+    "check:prebuilds": "node scripts/check-prebuilds.mjs",
+    "prepack": "node scripts/check-prebuilds.mjs --require-current",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --test --test-concurrency=1 --test-reporter=spec \"test/**/*.test.ts\"",
+    "test:cts": "node scripts/cts.mjs"
+  },
+  "engines": {
+    "node": ">=24.0.0 <25.0.0-0"
+  },
+  "os": [
+    "linux",
+    "win32",
+    "darwin"
+  ],
+  "cpu": [
+    "x64",
+    "arm64"
+  ],
+  "keywords": [
+    "iwer",
+    "iwsdk",
+    "webgl",
+    "headless",
+    "node-addon"
+  ],
+  "author": "Felix Zhang <fe1ix@meta.com>",
+  "license": "MIT",
+  "dependencies": {
+    "@iwer/native": "workspace:*"
+  },
+  "optionalDependencies": {
+    "@iwer/angle-linux-x64": "workspace:*",
+    "@iwer/angle-win32-x64": "workspace:*",
+    "@iwer/angle-darwin-arm64": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.2",
+    "typescript": "6.0.3"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/meta-quest/immersive-web-emulation-runtime.git",
+    "directory": "packages/native-node"
+  }
+}

@@ -10,19 +10,12 @@
 // for CI and for anyone who does not want to build one (build.sh).
 //
 //   node packages/angle/fetch-bundle.mjs [platform]      (default: this host's <platform>-<arch>)
-import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import {
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { extractTarGz } from './tar.mjs';
+import { installBundle } from './install-bundle.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const platform = process.argv[2] ?? `${process.platform}-${process.arch}`;
@@ -52,14 +45,6 @@ if (sha256 !== asset.sha256) {
 const tmp = mkdtempSync(path.join(tmpdir(), 'iwn-angle-'));
 const archive = path.join(tmp, 'bundle.tar.gz');
 writeFileSync(archive, bytes);
-const out = path.join(here, '..', `angle-${platform}`, 'bundle');
-rmSync(out, { recursive: true, force: true });
-mkdirSync(out, { recursive: true });
-extractTarGz(archive, out); // System32's tar on Windows (tar.mjs)
+const out = installBundle(platform, archive);
 rmSync(tmp, { recursive: true, force: true });
-execFileSync(
-  process.execPath,
-  [path.join(here, 'check-bundle.mjs'), platform, out],
-  { stdio: 'inherit' },
-);
 console.log(`fetch-bundle: ${platform} bundle ${release.version} in ${out}`);

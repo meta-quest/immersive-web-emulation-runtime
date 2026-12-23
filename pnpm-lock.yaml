@@ -287,6 +287,29 @@ importers:
         specifier: 6.0.3
         version: 6.0.3
 
+  packages/native-node:
+    dependencies:
+      '@iwer/native':
+        specifier: workspace:*
+        version: link:../native
+    devDependencies:
+      '@types/node':
+        specifier: ^24.19.2
+        version: 24.19.2
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
+    optionalDependencies:
+      '@iwer/angle-darwin-arm64':
+        specifier: workspace:*
+        version: link:../angle-darwin-arm64
+      '@iwer/angle-linux-x64':
+        specifier: workspace:*
+        version: link:../angle-linux-x64
+      '@iwer/angle-win32-x64':
+        specifier: workspace:*
+        version: link:../angle-win32-x64
+
   packages/native/web/audio:
     devDependencies:
       esbuild:
@@ -6781,7 +6804,7 @@ snapshots:
 
   '@types/ws@8.18.2':
     dependencies:
-      '@types/node': 24.19.2
+      '@types/node': 25.6.0
 
   '@types/yargs-parser@21.0.3': {}
 

@@ -32,3 +32,88 @@ jobs:
       - run: pnpm docs:build
       - run: pnpm build:tgz
       - run: pnpm examples:build
+
+  # @iwer/native-node: the addon, its tests, and the WebGL conformance subset (GL-CTS-1) as the shader/GL behaviour
+  # gate for the IWSDK Node runtime, on the published ANGLE bundle of each platform (packages/angle/release.json pins
+  # it by SHA-256; no secret, so forks run it too): Linux and Windows, one job per supported Node ABI. Until a bundle
+  # is published, the job is skipped with a warning (and a job-summary line).
+  native-node:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        node-version: [24.x]
+        platform: [linux-x64, win32-x64]
+        include:
+          - platform: linux-x64
+            os: ubuntu-latest
+          # clang-cl (the runner's LLVM) in a Visual Studio x64 developer environment, dynamic C runtime (/MD; the image
+          # has the Visual C++ Redistributable); the CTS runs on WARP (IWN_GL_SOFTWARE=1): the runner has no GPU.
+          - platform: win32-x64
+            os: windows-2022
+    defaults:
+      run:
+        shell: bash
+    env:
+      IWN_GL_SOFTWARE: ${{ matrix.platform == 'win32-x64' && '1' || '' }}
+    steps:
+      - name: No CRLF conversion (Windows)
+        if: matrix.platform == 'win32-x64'
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.33.4
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ matrix.node-version }}
+          cache: 'pnpm'
+      - name: Published ANGLE bundle
+        id: bundle
+        run: |
+          set +e
+          node packages/angle/fetch-bundle.mjs ${{ matrix.platform }}
+          rc=$?
+          if [ $rc = 3 ]; then
+            # Until the first bundle release (packages/angle/README.md, Publishing) this warns everywhere, so landing
+            # does not turn CI red; once release.json pins a bundle, a failed download fails the job.
+            echo "::warning::no published ${{ matrix.platform }} ANGLE bundle yet: native-node build, tests and WebGL conformance were NOT run"
+            echo "native-node ${{ matrix.platform }}: SKIPPED (packages/angle/release.json pins no bundle yet)" >> "$GITHUB_STEP_SUMMARY"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          [ $rc = 0 ] && echo "ready=true" >> "$GITHUB_OUTPUT"
+          exit $rc
+      - if: steps.bundle.outputs.ready == 'true' && matrix.platform == 'linux-x64'
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+      - if: steps.bundle.outputs.ready == 'true' && matrix.platform == 'win32-x64'
+        run: choco install ninja -y --no-progress
+      - if: steps.bundle.outputs.ready == 'true' && matrix.platform == 'win32-x64'
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - if: steps.bundle.outputs.ready == 'true'
+        run: pnpm install --frozen-lockfile
+      - if: steps.bundle.outputs.ready == 'true'
+        run: pnpm --filter @iwer/native run build
+      - if: steps.bundle.outputs.ready == 'true'
+        run: packages/native-node/scripts/fetch-third-party.sh "$RUNNER_TEMP/iwn-third-party"
+      - if: steps.bundle.outputs.ready == 'true'
+        run: IWN_THIRD_PARTY_DIR="$RUNNER_TEMP/iwn-third-party" pnpm --filter @iwer/native-node run build
+      - if: steps.bundle.outputs.ready == 'true'
+        run: pnpm --filter @iwer/native-node test
+      - if: steps.bundle.outputs.ready == 'true'
+        run: packages/native/web/webgl/cts/fetch-cts.sh
+      - if: steps.bundle.outputs.ready == 'true'
+        run: pnpm --filter @iwer/native-node run test:cts -- --json cts-report.json
+      # The tarballs an app installs (native-node depends on that exact @iwer/native and optionally on the bundle).
+      - if: steps.bundle.outputs.ready == 'true'
+        run: mkdir -p "$RUNNER_TEMP/pack" && pnpm --filter @iwer/native --filter @iwer/native-node --filter @iwer/angle-${{ matrix.platform }} exec pnpm pack --pack-destination "$RUNNER_TEMP/pack"
+      - if: steps.bundle.outputs.ready == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-node-${{ matrix.platform }}-${{ matrix.node-version }}
+          path: |
+            packages/native-node/prebuilds/
+            ${{ runner.temp }}/pack/*.tgz
+            cts-report.json

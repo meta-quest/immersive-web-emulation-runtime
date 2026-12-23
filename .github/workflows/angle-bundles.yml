@@ -3,7 +3,8 @@ name: ANGLE bundles
 # Builds the @iwer/angle-<platform> bundles from public upstream sources (packages/angle/build.sh, pins.env) on each
 # platform and publishes them as assets of a GitHub release. Then record each asset's URL and SHA-256 in
 # packages/angle/release.json (the job summary prints the entries): CI and fetch-bundle.mjs install the bundles from
-# there, pinned by checksum, instead of building them (about an hour on Linux).
+# there, pinned by checksum, instead of building them (about an hour on Linux). Every run also builds and tests the
+# @iwer/native-node addon against the bundles it just built.
 on:
   workflow_dispatch:
     inputs:
@@ -73,6 +74,83 @@ jobs:
         with:
           name: angle-${{ matrix.platform }}
           path: ${{ runner.temp }}/${{ steps.archive.outputs.name }}
+
+  # The addon on each platform, built and tested against the bundle of this same run, so one dispatch shows whether a
+  # platform is complete: its tests, the WebGL conformance subset, and an install of the packed tarballs into an empty
+  # folder (scripts/check-install.mjs). test.yml's native-node job does the same per change on the published bundles.
+  native-node:
+    needs: build
+    if: ${{ !cancelled() }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux-x64
+            runner: ubuntu-22.04
+          - platform: win32-x64
+            runner: windows-2022
+          - platform: darwin-arm64
+            runner: macos-15
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    env:
+      # The Windows runner has no GPU: D3D11's software renderer. Linux always renders in software; macOS uses Metal.
+      IWN_GL_SOFTWARE: ${{ matrix.platform == 'win32-x64' && '1' || '' }}
+    steps:
+      - name: No CRLF conversion (Windows)
+        if: matrix.platform == 'win32-x64'
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.33.4
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24.x
+          cache: 'pnpm'
+      - uses: actions/download-artifact@v4
+        with:
+          name: angle-${{ matrix.platform }}
+          path: angle-artifact
+      - name: This run's ANGLE bundle
+        run: node packages/angle/install-bundle.mjs ${{ matrix.platform }} angle-artifact/*.tar.gz
+      - if: matrix.platform == 'linux-x64'
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+      - if: matrix.platform == 'darwin-arm64'
+        run: brew install ninja
+      - if: matrix.platform == 'win32-x64'
+        run: choco install ninja -y --no-progress
+      - if: matrix.platform == 'win32-x64'
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @iwer/native run build
+      - run: packages/native-node/scripts/fetch-third-party.sh "$RUNNER_TEMP/iwn-third-party"
+      - run: IWN_THIRD_PARTY_DIR="$RUNNER_TEMP/iwn-third-party" pnpm --filter @iwer/native-node run build
+      - run: pnpm --filter @iwer/native-node test
+      - name: Pack
+        run: mkdir -p pack && pnpm --filter @iwer/native --filter @iwer/native-node --filter @iwer/angle-${{ matrix.platform }} exec pnpm pack --pack-destination "$PWD/pack"
+      - name: Install into an empty folder
+        run: node packages/native-node/scripts/check-install.mjs --json install-report.json pack/iwer-native-[0-9]*.tgz pack/iwer-native-node-*.tgz pack/iwer-angle-*.tgz
+      - name: WebGL conformance
+        run: packages/native/web/webgl/cts/fetch-cts.sh && pnpm --filter @iwer/native-node run test:cts --json "$PWD/cts-report.json"
+      - name: Checksums
+        if: ${{ !cancelled() }}
+        run: node -e "const c=require('node:crypto'),f=require('node:fs');for(const p of f.globSync('{pack/*.tgz,packages/native-node/prebuilds/*/*/*.node}'))console.log(c.createHash('sha256').update(f.readFileSync(p)).digest('hex'),f.statSync(p).size,p)" | tee checksums.txt
+      - if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-node-${{ matrix.platform }}
+          path: |
+            pack/*.tgz
+            packages/native-node/prebuilds/
+            install-report.json
+            cts-report.json
+            checksums.txt
 
   release:
     # Per platform: whatever built is published, so one platform's failure does not hold back the others. The
