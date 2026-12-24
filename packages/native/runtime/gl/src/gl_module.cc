@@ -99,6 +99,43 @@ InitOptions AndroidDefaults() {
 }
 #endif
 
+#if defined(IWN_GL_BUNDLED_ANGLE) && defined(__linux__)
+// lavapipe (Mesa 26.3) maps at least one page of its own for every draw whose uniforms changed and keeps it until the
+// commands are done. Linux allows a process 65530 mappings by default (vm.max_map_count); past that the driver crashes.
+// So the queued draws are finished every kMaxQueuedDraws. glFlush is not enough: it does not wait.
+GlApi g_driver;
+void CountDraw() {
+  constexpr int kMaxQueuedDraws = 8192;
+  thread_local int queued = 0;
+  if (++queued < kMaxQueuedDraws) return;
+  queued = 0;
+  g_driver.Finish();
+}
+void LimitQueuedDraws(GlApi* api) {
+  g_driver = *api;
+  api->DrawArrays = [](GLenum mode, GLint first, GLsizei count) {
+    g_driver.DrawArrays(mode, first, count);
+    CountDraw();
+  };
+  api->DrawArraysInstanced = [](GLenum mode, GLint first, GLsizei count, GLsizei instances) {
+    g_driver.DrawArraysInstanced(mode, first, count, instances);
+    CountDraw();
+  };
+  api->DrawElements = [](GLenum mode, GLsizei count, GLenum type, const void* indices) {
+    g_driver.DrawElements(mode, count, type, indices);
+    CountDraw();
+  };
+  api->DrawRangeElements = [](GLenum mode, GLuint start, GLuint end, GLsizei count, GLenum type, const void* indices) {
+    g_driver.DrawRangeElements(mode, start, end, count, type, indices);
+    CountDraw();
+  };
+  api->DrawElementsInstanced = [](GLenum mode, GLsizei count, GLenum type, const void* indices, GLsizei instances) {
+    g_driver.DrawElementsInstanced(mode, count, type, indices, instances);
+    CountDraw();
+  };
+}
+#endif
+
 bool EnsureApi() {
   if (g_api_loaded) return true;
 #if defined(__ANDROID__)
@@ -110,6 +147,9 @@ bool EnsureApi() {
 #endif
   const int missing = LoadGlApi(&Api(), GetProc, lib);
   if (missing) IWN_GL_LOG_WARN("%d core GLES entry points missing", missing);
+#if defined(IWN_GL_BUNDLED_ANGLE) && defined(__linux__)
+  LimitQueuedDraws(&Api());
+#endif
   g_api_loaded = true;
   return true;
 }

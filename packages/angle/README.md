@@ -16,8 +16,8 @@ own, and passes the installed package's `bundle/` to the addon. `IWN_ANGLE_DIR` 
 
 - The runtime libraries (`libEGL_angle`, `libGLESv2_angle`; on Linux also `libvulkan.so.1`, `libvulkan_lvp.so`,
   `lvp_icd.json`). Linux: stripped, build ids kept, `NEEDED` only glibc, libstdc++, libgcc_s and zlib (checked by
-  the script); the floor is that of the build host (glibc 2.34 and GLIBCXX 3.4.29 when built on CentOS Stream 9,
-  2.35 on the CI's Ubuntu 22.04), the same as the addon's. The Vulkan loader looks for configuration only under
+  the script); the floor is glibc 2.34 and GLIBCXX 3.4.29, built on CentOS Stream 9 or on the CI's Ubuntu 22.04, the
+  same as the addon's. The Vulkan loader looks for configuration only under
   /etc (built with `SYSCONFDIR=/etc`), and the addon disables every Vulkan layer. Windows: the dynamic C runtime (`/MD`):
   the DLLs import `vcruntime140.dll` and `vcruntime140_1.dll` from the host's Visual C++ Redistributable and the UCRT that is part of Windows,
   and no Microsoft runtime DLL ships. Chromium's build picks the static runtime for every non-component build with no

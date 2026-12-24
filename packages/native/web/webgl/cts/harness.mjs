@@ -48,6 +48,10 @@ if (!process.env.IWN_CTS_BIG_STACK && process.platform !== 'win32') {
   ]
     .map((a) => `'${a.replace(/'/g, `'\\''`)}'`)
     .join(' ');
+  const pageFile = path.join(
+    fs.mkdtempSync(path.join(os.tmpdir(), 'iwn-cts-')),
+    'page',
+  );
   const r = spawnSync(
     '/bin/sh',
     [
@@ -56,9 +60,19 @@ if (!process.env.IWN_CTS_BIG_STACK && process.platform !== 'win32') {
     ],
     {
       stdio: 'inherit',
-      env: { ...process.env, IWN_CTS_BIG_STACK: '1' },
+      env: {
+        ...process.env,
+        IWN_CTS_BIG_STACK: '1',
+        IWN_CTS_PAGE_FILE: pageFile,
+      },
     },
   );
+  // A crash of the driver prints nothing by itself.
+  if (r.signal)
+    console.error(
+      `CTS: killed by ${r.signal} while running ${fs.existsSync(pageFile) ? fs.readFileSync(pageFile, 'utf8') : 'no page yet'}`,
+    );
+  fs.rmSync(path.dirname(pageFile), { recursive: true, force: true });
   process.exit(r.status ?? 1);
 }
 const args = {};
@@ -228,6 +242,8 @@ for (const pass of PASSES) {
       continue;
     }
     setCurrentPage(`[v${pass}] ${t}`);
+    if (process.env.IWN_CTS_PAGE_FILE)
+      fs.writeFileSync(process.env.IWN_CTS_PAGE_FILE, `[v${pass}] ${t}`);
     const r = await runPage(t);
     const ok =
       r.finished && r.fail === 0 && r.errors.length === 0 && r.pass > 0;

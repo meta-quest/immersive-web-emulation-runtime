@@ -63,6 +63,10 @@ if(NOT IWN_THIRD_PARTY_DIR OR NOT EXISTS "${IWN_THIRD_PARTY_DIR}")
   message(FATAL_ERROR "Set IWN_THIRD_PARTY_DIR to the third-party source directory (README.md, Building)")
 endif()
 
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+  add_compile_options("SHELL:-include \"${CMAKE_CURRENT_SOURCE_DIR}/src/glibc-compat.h\"")
+endif()
+
 # __FILE__ without the build machine's folders: the same source gives the same addon from any folder, and no home
 # directory ends up in a published file.
 function(iwn_map_path from to)

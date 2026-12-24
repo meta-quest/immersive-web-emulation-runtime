@@ -10,6 +10,7 @@
 // MP3 and Ogg Vorbis, and localStorage durable across processes.
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import {
   cpSync,
   existsSync,
@@ -23,6 +24,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { Worker } from 'node:worker_threads';
 import {
   ANGLE_BUNDLE_FILES,
   angleBundle,
@@ -453,6 +455,46 @@ for (const [what, type, base64] of IMAGES) {
     near(px.right, [0, 255, 0, 255]);
   });
 }
+
+test(
+  'WebGL: many draws at once stay far below the memory mappings Linux allows a process',
+  { skip: skip || (process.platform !== 'linux' && 'Linux only') },
+  async () => {
+    // The software driver keeps a mapping per queued draw; past 65530 (Linux's default) it crashed.
+    const counter = new Worker(
+      `const { parentPort } = require('node:worker_threads'); const { readFileSync } = require('node:fs');
+       let peak = 0; parentPort.on('message', () => { parentPort.postMessage(peak); process.exit(); });
+       setInterval(() => { peak = Math.max(peak, readFileSync('/proc/self/maps', 'latin1').split('\\n').length); }, 5);
+       parentPort.postMessage('ready');`,
+      { eval: true },
+    );
+    await once(counter, 'message');
+    const pixel = realm!.run<string>(`(() => {
+      const gl = new OffscreenCanvas(8, 8).getContext('webgl2');
+      const program = gl.createProgram();
+      for (const [type, source] of [
+        [gl.VERTEX_SHADER, 'uniform vec4 at; attribute vec2 p; void main() { gl_Position = vec4(p, 0, 1) + at; }'],
+        [gl.FRAGMENT_SHADER, 'void main() { gl_FragColor = vec4(0, 1, 0, 1); }'],
+      ]) {
+        const shader = gl.createShader(type);
+        gl.shaderSource(shader, source); gl.compileShader(shader); gl.attachShader(program, shader);
+      }
+      gl.linkProgram(program); gl.useProgram(program);
+      gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+      gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+      const at = gl.getUniformLocation(program, 'at');
+      for (let i = 0; i < 40000; i++) { gl.uniform4f(at, 0, 0, i / 80000, 0); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+      const px = new Uint8Array(4);
+      gl.readPixels(4, 4, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      return [...px, gl.getError()].join();
+    })()`);
+    counter.postMessage('stop');
+    const [peak] = (await once(counter, 'message')) as [number];
+    assert.equal(pixel, '0,255,0,255,0');
+    assert.ok(peak > 0 && peak < 25000, `${peak} mappings`);
+  },
+);
 
 test('Canvas 2D draws text with the bundled fonts', { skip }, () => {
   const inked = realm!.run<number>(`(() => {

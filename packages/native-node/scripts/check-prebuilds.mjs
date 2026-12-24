@@ -8,9 +8,9 @@
 
 // prepack guard: the package ships exactly what prebuilds/ holds, so refuse to pack anything but
 // prebuilds/<platform>-<arch>/node-<abi>/iwn_native.node addons (nothing next to them: no runtime DLL ships), and
-// refuse an empty prebuilds/. The ANGLE bundles are packages of their own (@iwer/angle-<platform>). With --require-current, the addon for the running Node must be among them (build-tgz.sh and CI pack
+// refuse an empty prebuilds/. A Linux addon must load on glibc 2.34 and libstdc++ 3.4.29 (RHEL 9), whatever system built it. The ANGLE bundles are packages of their own (@iwer/angle-<platform>). With --require-current, the addon for the running Node must be among them (build-tgz.sh and CI pack
 // on the ABI they built for).
-import { readdirSync, statSync } from 'node:fs';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -47,6 +47,22 @@ for (const addon of addons) {
   if (missing.length)
     problems.push(
       `prebuilds/${dir} is missing ${missing.join(', ')} next to the addon`,
+    );
+}
+// The symbol versions an addon needs, by name, as its string table lists them (src/glibc-compat.h keeps them low).
+const NEWEST = { GLIBC: '2.34', GLIBCXX: '3.4.29', CXXABI: '1.3.13' };
+const newer = (a, b) =>
+  a.localeCompare(b, 'en', { numeric: true, sensitivity: 'base' }) > 0;
+for (const addon of addons.filter((file) => file.startsWith('linux-'))) {
+  const text = readFileSync(path.join(dir, addon), 'latin1');
+  const needs = new Set(
+    [...text.matchAll(/\0(GLIBC|GLIBCXX|CXXABI)_([\d.]+)(?=\0)/g)]
+      .filter(([, name, version]) => newer(version, NEWEST[name]))
+      .map(([, name, version]) => `${name}_${version}`),
+  );
+  if (needs.size)
+    problems.push(
+      `prebuilds/${addon} needs ${[...needs].join(', ')}: it must load on glibc 2.34 and libstdc++ 3.4.29`,
     );
 }
 if (addons.length === 0) {

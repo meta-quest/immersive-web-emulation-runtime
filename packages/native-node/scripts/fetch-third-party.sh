@@ -66,7 +66,8 @@ fetch zlib "https://github.com/madler/zlib/releases/download/v1.3.1/zlib-1.3.1.t
 if [[ ! -d sqlite ]]; then # 3.53.2; the two files the build compiles are checked
   rm -rf sqlite-amalgamation-3530200
   curl -fsSL --retry 5 --retry-all-errors -o sqlite.zip "https://www.sqlite.org/2026/sqlite-amalgamation-3530200.zip"
-  unzip -q sqlite.zip
+  # Git Bash on GitHub's Windows machines has no unzip; the tar that comes with Windows reads zip files.
+  if command -v unzip > /dev/null; then unzip -q sqlite.zip; else "${SYSTEMROOT:-}/System32/tar.exe" -xf sqlite.zip; fi
   check sqlite-amalgamation-3530200/sqlite3.c 0a409f1633283fa31a9126b11fbfd64a1991c5d30defad07e5745d4667f5e23d
   check sqlite-amalgamation-3530200/sqlite3.h 9e69a1353a4288450b0d5239ede11fc7f1f4c8e5eb07491fc8317eacb5b7de7e
   mv sqlite-amalgamation-3530200 sqlite
