@@ -85,8 +85,8 @@ PerfPolicy::Change PerfPolicy::on_frame(double now, const Frame& f) {
   if (!config_.adaptive) return change;
   if (f.js_stalled) last_js_stall_ms_ = now;
   // Misses during the warm-up are a transient (session start, resume, rate switch), not a lack of clock.
-  if (f.skipped > 0 && now >= warmup_until_ms_) {
-    const bool js = f.js_stalled || now - last_js_stall_ms_ <= config_.js_stall_memory_ms ||
+  if ((f.skipped > 0 || f.js_missed) && now >= warmup_until_ms_) {
+    const bool js = f.js_stalled || f.js_missed || now - last_js_stall_ms_ <= config_.js_stall_memory_ms ||
                     (f.period_ms > 0 && f.js_ms > config_.cpu_bound_ratio * f.period_ms);
     if (!js && f.skipped >= config_.stall_periods) {
       ++stalls_ignored_;  // a system stall: no clock level fixes it

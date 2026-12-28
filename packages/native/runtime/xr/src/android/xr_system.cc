@@ -1666,6 +1666,8 @@ void XrSystem::Impl::run_frame() {
   // The JS thread is behind (a long task, a GC pause): a frame of this XR frame's misses is the JS thread's, not the
   // GPU's (PerfPolicy). Set while an earlier app frame is still running, or when this one is late or never began.
   bool js_stalled = webxr_active && render && visibility.visible && slot.state() == FrameSlot::kRunning;
+  // This XR frame found the app's frame late or never begun: the last picture is shown again. Once per app frame.
+  bool js_missed = false;
   if (js_frame) {
     // Image first: the record carries the GL name of the image this frame renders into.
     frame_has_image = false;
@@ -1742,6 +1744,7 @@ void XrSystem::Impl::run_frame() {
         break;
       case FrameSlot::Outcome::kCancelled: {
         // JS never began (a long task, a debugger pause): keep the image for the next frame.
+        js_missed = !js_busy;
         js_busy = true;
         js_stalled = true;
         std::lock_guard<std::mutex> lock(stats_mu);
@@ -1760,6 +1763,7 @@ void XrSystem::Impl::run_frame() {
         // JS is still in the frame: it is collected, and its image submitted, in a later OpenXR frame.
         js_busy = false;
         js_stalled = true;
+        js_missed = true;
         std::lock_guard<std::mutex> lock(stats_mu);
         ++late;
         break;
@@ -1927,7 +1931,8 @@ void XrSystem::Impl::run_frame() {
 
   // Performance levels (XR-PERF-1) adapt to missed frames while the app renders.
   if (webxr_active) {
-    PerfPolicy::Change ch = perf.on_frame(t_end1, PerfPolicy::Frame{skipped, js_cpu_ms, period_ms, js_stalled});
+    PerfPolicy::Change ch =
+        perf.on_frame(t_end1, PerfPolicy::Frame{skipped, js_cpu_ms, period_ms, js_stalled, js_missed});
     if (ch.any()) {
       log(LogLevel::kInfo, "xr: performance levels -> CPU %s, GPU %s (%s)", perf_level_name(perf.cpu()),
           perf_level_name(perf.gpu()), ch.reason);

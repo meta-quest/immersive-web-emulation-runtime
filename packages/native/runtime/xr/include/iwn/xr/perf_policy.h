@@ -13,7 +13,9 @@
 // the misses point at, and after sustained headroom it steps back toward the start. It never pins the maximum by
 // default (boost is not used unless configured as the maximum).
 //
-// Each frame with missed display periods is one miss, attributed when it happens:
+// A frame with missed display periods is one miss. So is an app frame that was late or never began, even though the
+// frame loop then shows the last picture again and misses no display period: the app has nothing new to show. It
+// counts once, however long it takes, so a single pause is a single miss. Each miss is attributed when it happens:
 //   CPU     the JS thread explains it: the app's frame was late or never began (a long task, a GC pause), the JS
 //           thread was in such a stall within js_stall_memory_ms, or the JS frame time is above cpu_bound_ratio
 //           of the period;
@@ -81,6 +83,8 @@ class PerfPolicy {
     double js_ms = 0;        // the JS thread's time for the app frame collected in this frame (0: none)
     double period_ms = 0;    // display period
     bool js_stalled = false; // the app's frame was late or never began (JS in a long task or a GC pause)
+    bool js_missed = false;  // this frame found the app's frame late or never begun: once per such app frame, while
+                             // js_stalled stays set for as long as it lasts
   };
   // Once per displayed frame.
   Change on_frame(double now_ms, const Frame& frame);

@@ -649,12 +649,74 @@ IWN_TEST(Perf, AGpuBoundLoadStillRaisesTheGpuAndAJsBoundOneTheCpu) {
   }
 }
 
+namespace {
+
+// An app whose JS takes longer than a display period: every other frame of the loop finds it late and shows the last
+// picture again, on time (no display period missed), for up to `ms`; the first change.
+PerfPolicy::Change late_js(PerfPolicy& p, double& t, double js_ms, double ms) {
+  for (double end = t + ms; t < end;) {
+    PerfPolicy::Change c = p.on_frame(t += 11.1, PerfPolicy::Frame{0, 0, 11.1, true, true});
+    if (c.any()) return c;
+    c = p.on_frame(t += 11.1, PerfPolicy::Frame{0, js_ms, 11.1, false, false});
+    if (c.any()) return c;
+  }
+  return {};
+}
+
+}  // namespace
+
+IWN_TEST(Perf, SteadilyLateAppFramesRaiseTheCpu) {
+  PerfPolicy p;
+  double t = 0;
+  steady(p, t, 5000, 5.0);
+  const double start = t;
+  PerfPolicy::Change c = late_js(p, t, 13.0, 2000);
+  IWN_CHECK(c.cpu && !c.gpu);
+  IWN_CHECK(t - start >= 500);
+  IWN_CHECK(t - start <= 700);
+  IWN_CHECK(p.cpu() == PerfLevel::kSustainedHigh);
+  IWN_CHECK(p.gpu() == PerfLevel::kUnset);
+  // Still late at the CPU maximum, for longer than the headroom: no step down, and the GPU is not raised instead.
+  IWN_CHECK(!late_js(p, t, 13.0, 30000).any());
+  IWN_CHECK(p.cpu() == PerfLevel::kSustainedHigh);
+  IWN_CHECK(p.gpu() == PerfLevel::kUnset);
+  IWN_CHECK_EQ(p.lowers(), 0u);
+  // On time again: the headroom counts from the last late frame.
+  IWN_CHECK(!steady(p, t, 9000, 5.0).any());
+  IWN_CHECK(steady(p, t, 2000, 5.0).cpu);
+  IWN_CHECK(p.cpu() == PerfLevel::kSustainedLow);
+}
+
+IWN_TEST(Perf, OnePauseWithoutMissedPeriodsDoesNotRaise) {
+  // The JS thread pauses for 1.5 s (a long task) while the loop keeps showing the last picture on time: one app frame
+  // is late, the next one finds the thread busy, and nothing more is counted until it is over.
+  PerfPolicy p;
+  double t = 0;
+  steady(p, t, 5000, 5.0);
+  IWN_CHECK(!p.on_frame(t += 11.1, PerfPolicy::Frame{0, 0, 11.1, true, true}).any());
+  for (int i = 0; i < 135; ++i) IWN_CHECK(!p.on_frame(t += 11.1, PerfPolicy::Frame{0, 0, 11.1, true, false}).any());
+  IWN_CHECK(!p.on_frame(t += 11.1, PerfPolicy::Frame{0, 0, 11.1, true, true}).any());
+  IWN_CHECK(!steady(p, t, 20000, 5.0).any());
+  // A short run of late frames is a burst, not a steady load.
+  IWN_CHECK(!late_js(p, t, 13.0, 300).any());
+  IWN_CHECK(!steady(p, t, 20000, 5.0).any());
+  // Now and then a late frame: no change either.
+  for (int i = 0; i < 20; ++i) {
+    IWN_CHECK(!p.on_frame(t += 11.1, PerfPolicy::Frame{0, 0, 11.1, true, true}).any());
+    IWN_CHECK(!steady(p, t, 1500, 5.0).any());
+  }
+  IWN_CHECK(p.cpu() == PerfLevel::kSustainedLow);
+  IWN_CHECK(p.gpu() == PerfLevel::kUnset);
+  IWN_CHECK_EQ(p.raises(), 0u);
+}
+
 IWN_TEST(Perf, WarmupMissesAreIgnored) {
   PerfPolicy p;
   double t = 1000;
   p.restart_warmup(t);
   // a first-frame stall right after the session started: many misses, no raise
   for (int i = 0; i < 10; ++i) IWN_CHECK(!p.on_frame(t += 100, 1, 6.0, 13.9).any());
+  IWN_CHECK(!late_js(p, t, 13.0, 1800).any());  // late app frames neither
   // after the warm-up the same kind of misses, sustained, raise
   t += 3000;
   IWN_CHECK(sustained_misses(p, t, 6.0).gpu);
