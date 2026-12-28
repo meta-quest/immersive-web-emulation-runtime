@@ -22,7 +22,8 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/meta-quest/immersive-web-emulation-runtime.git"
+    "url": "git+https://github.com/meta-quest/immersive-web-emulation-runtime.git",
+    "directory": "packages/extension-bridge"
   },
   "keywords": [
     "webxr",

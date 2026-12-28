@@ -252,21 +252,17 @@ today).
 
 ### Releases
 
-The package is released in lockstep with `@iwer/native` and the three `@iwer/angle-*` packages. The binaries of a release come
-from one run of the "ANGLE bundles" workflow (`.github/workflows/angle-bundles.yml`), never from a developer's machine:
+The package is released in lockstep with `@iwer/native` and the three `@iwer/angle-*` packages, by the workflow "Publish IWER"
+([`../native/RELEASE.md`](../native/RELEASE.md), section 10). The binaries come from GitHub's machines, never from a developer's:
 
-1. Land the version bump: the addon contains the version number, so the run has to be on that commit or on one with the same
-   native sources and version.
-2. Dispatch "ANGLE bundles" on `main`. Each platform's `native-node` job builds and tests the addon on that run's bundle and
-   then writes `release-record.json` (version, a hash of the sources, SHA-256 of the addon and the bundle) into its artifact.
-   The job summaries print the SHA-256 lines.
-3. Download the six artifacts, unpack each into a folder of its name, and save the SHA-256 lines from the run's page in a file.
-4. `node packages/native-node/scripts/release-files.mjs stage <folder> --sums <file>` checks that the files are the ones the
-   run's page lists, all from one run, and built from this checkout's sources and version, then puts them into
-   `packages/native-node/prebuilds` and `packages/angle-<platform>/bundle`.
-5. `pnpm release` publishes. Without staged binaries it stops before publishing anything, and `prepublishOnly` checks again for
-   each package. Both refuse a file in those folders that was changed, added or removed after `stage`, also the addon of another
-   platform. When packing tarballs instead, run `pnpm --filter @iwer/native-node run release:ready` first.
+1. `.github/workflows/desktop-binaries.yml` builds the bundles. Each platform's `native-node` job builds and tests the addon on
+   that run's bundle and then writes `release-record.json` (version, a hash of the sources, SHA-256 of the addon and the bundle)
+   into its artifact.
+2. `node packages/native-node/scripts/release-files.mjs stage <folder>` takes the six artifacts, each in a folder of its name. It
+   checks that the files are the ones in the records, all from one run, and built from this checkout's sources and version, then
+   puts them into `packages/native-node/prebuilds` and `packages/angle-<platform>/bundle`.
+3. `release:ready` and `prepublishOnly` refuse to go on without staged binaries, or when a file in those folders was changed, added
+   or removed after `stage`, also the addon of another platform.
 
 linux-arm64 would be the next matrix row (it needs an arm64 runner).
 

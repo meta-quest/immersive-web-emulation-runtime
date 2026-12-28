@@ -36,3 +36,6 @@ pnpm run version
 # Build all packages and publish to npm (requires npm auth)
 pnpm release
 ```
+
+The "Publish IWER" workflow does the last step on GitHub, without an npm login:
+[`packages/native/RELEASE.md`](../packages/native/RELEASE.md), section 10.

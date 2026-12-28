@@ -9,9 +9,9 @@
 > @iwer/native-metavr, @iwer/native-node and @iwer/angle-<platform> are released in lockstep: the public ones are in
 > the changesets `fixed` group, and `pnpm version` runs `scripts/lockstep.mjs --write` for the private ones.
 
-**Nothing here publishes.** @iwer/native is published by IWER's `pnpm release` with the rest of the changesets
-`fixed` group (section 9), after the open-source review in section 6; this file covers what it needs on top: the
-template APK. Every command runs from `immersive-web-emulation-runtime/packages/native/` with Node 24 (or 22.18+) on PATH.
+**Nothing here publishes.** @iwer/native is published with the rest of the changesets `fixed` group, from GitHub Actions
+(section 10) or by hand with `pnpm release` (section 9), after the open-source review in section 6; this file covers what
+it needs on top: the template APK. Every command runs from `immersive-web-emulation-runtime/packages/native/` with Node 24 (or 22.18+) on PATH.
 
 ## 1. Release design and open decisions
 
@@ -57,7 +57,8 @@ gitignored, and the script recreates them. Dependencies come from the IWER works
 `pnpm-lock.yaml` (`pnpm install --frozen-lockfile` at the workspace root). The build id is computed before the script writes anything into the checkout, so a fresh
 clone of the release commit gets a bare commit id. `--skip-web` only works in a tree where step 2 already ran.
 
-Inputs (environment, required): `ANDROID_HOME` (Android SDK with build-tools 35.0.0 and platforms/android-34, from
+`../native-metavr/release/fetch-inputs.sh <dir>` downloads all inputs and prints their variables. Inputs (environment, required):
+`ANDROID_HOME` (Android SDK with build-tools 35.0.0 and platforms/android-34, from
 dl.google.com `build-tools_r35_linux.zip`, sha1 2cfaa0bbb2336e9ec18ed3ecea84fa2e2af607bc, and
 `platform-34-ext7_r02.zip`, sha1 f09b07da8aea238a81b71d6fedb815e13aa13e58), `ANDROID_NDK_HOME` (NDK r30
 30.0.16248370 from dl.google.com: V8 was built against its libc++), `IWN_V8_DIR` (V8 15.5.35.25 prebuilt),
@@ -169,8 +170,8 @@ known limitation of the alpha.
 - Its integrity comes from the SHA-256 in `packager/templates.json`, checked on every pack, plus the registry's
   sha512 over the whole tarball. `build-info.json` records both, so they can be compared after publishing
   (`npm view @iwer/native@<version> dist.integrity`).
-- npm provenance (`--provenance`) needs a supported CI (GitHub Actions/GitLab). IWER's release runs by
-  hand, not from CI, so it goes out without provenance. Publish from an account with
+- npm provenance (`--provenance`) needs a supported CI (GitHub Actions/GitLab): a release from GitHub Actions
+  (section 10) has it, one made by hand with `pnpm release` does not. Publish by hand from an account with
   2FA (`auth-and-writes`).
 - The unstripped libraries (`$OUT/symbols/`) and `build-info.json` are kept with the release for symbolicating
   crash reports. Do not publish them.
@@ -332,3 +333,43 @@ with the APK inside but `"bundled": null`, so `iwer-native pack` needed `--templ
 
 If something goes wrong after publishing: `npm deprecate @iwer/native@<version> "<reason>"`. Within 72 hours,
 `npm unpublish @iwer/native@<version>` is possible, but that version number can never be reused.
+
+## 10. Publish from GitHub Actions
+
+`.github/workflows/publish.yml` ("Publish IWER") is a whole release in one run. It builds every package of the `fixed` group on
+GitHub, with the native files for Linux, Windows, macOS and the headset, checks them, waits for one approval and publishes them
+under the tag `next`, with provenance.
+
+Once, before the first release:
+
+- **GitHub:** an environment named `npm` with `main` as its only deployment branch and a required reviewer. That approval is the
+  only step between a finished build and npm; without a reviewer, the workflow refuses to start.
+- **npm:** this workflow as the trusted publisher of every package. Log in with npm 11.15 or later. The first command asks for the
+  second factor and can skip it for the next five minutes. A package needs a first version, published by hand, before it can have
+  a trusted publisher.
+
+```bash
+for package in $(jq -r '.fixed[0][]' .changeset/config.json); do
+  npm trust github "$package" --repo meta-quest/immersive-web-emulation-runtime --file publish.yml --env npm --allow-publish --yes
+  sleep 2
+done
+```
+
+For each release:
+
+1. Run `pnpm run version` and land the result on `main`. The gates of section 9 apply: build the template from that commit
+   (section 2) and test it on a headset before.
+2. Run "Publish IWER" on `main`. With "Rehearsal" ticked, it stops before the approval and publishes nothing.
+3. Approve it when the build is done.
+4. Test the published version with `@next`, also on a headset: this template was built on GitHub, not the one of step 1.
+5. Move `latest`:
+
+```bash
+version=<version>
+for package in $(jq -r '.fixed[0][]' .changeset/config.json); do npm dist-tag add "$package@$version" latest; done
+```
+
+When a run fails, use its "Re-run failed jobs". If it stopped while publishing, that uploads the same tarballs and skips the
+packages that npm has already. Do not start a new run then: it refuses a version that is on npm, even if only one package is. The
+tarballs stay in the run's artifact `npm-release` for 30 days. `headset-symbols`, the unstripped runtime for crash reports, stays as
+long as the repository keeps artifacts: save a copy with the release.

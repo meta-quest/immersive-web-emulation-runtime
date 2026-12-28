@@ -5,13 +5,13 @@
 # LICENSE file in the root directory of this source tree.
 #
 # Downloads the third-party sources the addon compiles, at the versions ../native/THIRD_PARTY.md pins, into one
-# directory per project (the IWN_THIRD_PARTY_DIR layout).
+# directory per project (the IWN_THIRD_PARTY_DIR layout). With --headset, also those only the headset runtime needs.
 #
-#   scripts/fetch-third-party.sh <IWN_THIRD_PARTY_DIR>
+#   scripts/fetch-third-party.sh <IWN_THIRD_PARTY_DIR> [--headset]
 set -euo pipefail
 
-if [[ $# -ne 1 ]]; then
-  echo "usage: $0 <third-party dir to create>" >&2
+if [[ $# -lt 1 || $# -gt 2 || ${2:---headset} != --headset ]]; then
+  echo "usage: $0 <third-party dir to create> [--headset]" >&2
   exit 2
 fi
 out=$1
@@ -80,5 +80,13 @@ if [[ ! -f stb/stb_image.h || "$(sha256 stb/stb_image.h)" != "$stb_image_sha256"
   curl -fsSL --retry 5 --retry-all-errors -o stb/stb_image.h.tmp "https://raw.githubusercontent.com/nothings/stb/$stb_image_commit/stb_image.h"
   check stb/stb_image.h.tmp "$stb_image_sha256"
   mv stb/stb_image.h.tmp stb/stb_image.h
+fi
+if [[ ${2:-} == --headset ]]; then
+  fetch openxr "$(gh KhronosGroup/OpenXR-SDK f2448a8797c85814aa892efc1ab8707900fbcc78)"     # 1.1.63
+  fetch jsoncpp "$(gh open-source-parsers/jsoncpp 89e2973c754a9c02a49974d839779b151e95afd6)" # 1.9.6
+  fetch oboe "$(gh google/oboe 03242e9ef9495e418e6ae83954d239dc9193ec5c)"                    # 1.9.0
+  mkdir -p skia # only its license: runtime/image adapts one function
+  curl -fsSL --retry 5 --retry-all-errors -o skia/LICENSE https://raw.githubusercontent.com/google/skia/3f8fc145ba678f3bd47af50f8fb51bcde474ef9c/LICENSE
+  check skia/LICENSE 5f787c1dee3c56547f09ccc2906ab5f5293c4d8dd6c8654e573216c38e908dbd
 fi
 echo "IWN_THIRD_PARTY_DIR=$(pwd)"

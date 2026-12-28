@@ -6,18 +6,17 @@
  * LICENSE file in the root directory of this source tree.
  */
 
-// The binaries of a release come from one run of the "ANGLE bundles" workflow and from nowhere else: the addon of every
+// The binaries of a release come from one run of the workflow desktop-binaries.yml and from nowhere else: the addon of every
 // platform (packages/native-node/prebuilds) and the three ANGLE bundles (packages/angle-<platform>/bundle).
 //
 //   release-files.mjs record <platform> <bundle archive> <out.json>   the workflow: what this job built, and from which
-//                                                                     sources; also prints the SHA-256 lines
-//   release-files.mjs stage <artifacts dir> --sums <file>             before packing a release: checks the run's
+//                                                                     sources
+//   release-files.mjs stage <artifacts dir>                           before packing a release: checks the run's
 //                                                                     artifacts and puts their files into the packages
 //   release-files.mjs check [<platform>]                              prepublishOnly: the packages hold exactly the
 //                                                                     staged files, none changed, missing or added
 //
-// <artifacts dir> has the run's artifacts, one folder each: angle-<platform>/ and native-node-<platform>/. <file> has
-// the SHA-256 lines from the run's page (job summaries), so a file changed after the run is noticed.
+// <artifacts dir> has the run's artifacts, one folder each: angle-<platform>/ and native-node-<platform>/.
 import { createHash } from 'node:crypto';
 import {
   copyFileSync,
@@ -112,30 +111,12 @@ function record(platform, archive, out) {
     addons: addons(path.join(root, 'prebuilds'), platform),
   };
   writeFileSync(out, `${JSON.stringify(entry, null, 2)}\n`);
-  for (const line of sums(entry)) console.log(line);
 }
 
-/** The lines the workflow prints for a record: "<sha256>  <file>". */
-export const sums = (entry) => [
-  `${entry.archive.sha256}  ${entry.archive.name}`,
-  ...Object.entries(entry.addons).map(
-    ([abi, hash]) => `${hash}  ${entry.platform}/${abi}/iwn_native.node`,
-  ),
-];
-
-/**
- * Checks a run's artifacts against each other, the SHA-256 lines of its page and this checkout. Returns the problems and
- * the records.
- */
-export function verify(dir, sumsText, packages = PACKAGES) {
+/** Checks a run's artifacts against each other and this checkout. Returns the problems and the records. */
+export function verify(dir, packages = PACKAGES) {
   const problems = [];
   const records = [];
-  const listed = new Map(
-    [...sumsText.matchAll(/\b([0-9a-f]{64})\s+(\S+)/g)].map((m) => [
-      m[2],
-      m[1],
-    ]),
-  );
   for (const platform of PLATFORMS) {
     const at = path.join(dir, `native-node-${platform}`);
     if (!existsSync(path.join(at, RECORD))) {
@@ -166,13 +147,6 @@ export function verify(dir, sumsText, packages = PACKAGES) {
       JSON.stringify(found) !== JSON.stringify(entry.addons)
     )
       problem('the addon is not the file the record names');
-    for (const line of sums(entry)) {
-      const [hash, name] = line.split('  ');
-      if (listed.get(name) !== hash)
-        problem(
-          `${name} is ${listed.has(name) ? 'another file than' : 'not in'} the run page's SHA-256 list`,
-        );
-    }
   }
   for (const key of ['run', 'commit', 'sources'])
     if (new Set(records.map((r) => r[key])).size > 1)
@@ -185,8 +159,8 @@ const fail = (problems) => {
   process.exit(1);
 };
 
-function stage(dir, sumsFile) {
-  const { problems, records } = verify(dir, readFileSync(sumsFile, 'utf8'));
+function stage(dir) {
+  const { problems, records } = verify(dir);
   // The bundle the addon was tested with is the one in the archive.
   for (const entry of records) {
     const at = mkdtempSync(path.join(tmpdir(), 'iwn-release-'));
@@ -288,7 +262,7 @@ export function differences(staged, packages = PACKAGES, only) {
 function check(only) {
   if (!existsSync(STAGED))
     fail([
-      'nothing is staged: the binaries of a release come from the "ANGLE bundles" workflow (release-files.mjs stage, README.md "Releases")',
+      'nothing is staged: the binaries of a release come from a GitHub run (release-files.mjs stage, README.md "Releases")',
     ]);
   const problems = differences(json(STAGED), PACKAGES, only);
   if (problems.length) fail(problems);
@@ -297,8 +271,8 @@ function check(only) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [command, ...rest] = process.argv.slice(2);
   if (command === 'record' && rest.length === 3) record(...rest);
-  else if (command === 'stage' && rest.length === 3 && rest[1] === '--sums')
-    stage(path.resolve(rest[0]), rest[2]);
+  else if (command === 'stage' && rest.length === 1)
+    stage(path.resolve(rest[0]));
   else if (
     command === 'check' &&
     (rest.length === 0 || PLATFORMS.includes(rest[0]))
@@ -306,7 +280,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     check(rest[0]);
   else {
     console.error(
-      'usage: release-files.mjs record <platform> <bundle archive> <out.json> | stage <artifacts dir> --sums <file> | check [<platform>]',
+      'usage: release-files.mjs record <platform> <bundle archive> <out.json> | stage <artifacts dir> | check [<platform>]',
     );
     process.exit(2);
   }

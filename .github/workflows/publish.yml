@@ -1,0 +1,232 @@
+name: Publish IWER
+run-name: ${{ inputs.dry_run && 'Rehearse' || 'Publish' }} IWER
+
+# One run is one release: builds every npm package of the changesets "fixed" group at the version on main, native files
+# included, checks them, waits for one approval (the environment "npm") and publishes them under the tag "next".
+# packages/native/RELEASE.md, section 10.
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Rehearsal: build and check everything, publish nothing'
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: publish-iwer
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash # with pipefail
+
+jobs:
+  version:
+    if: github.repository == 'meta-quest/immersive-web-emulation-runtime' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read # the settings of the environment
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      # The approval is the only step between a finished build and npm. Without a reviewer, GitHub would not ask for it.
+      - name: Check that the environment asks for an approval
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          reviewers=$(gh api "repos/$GITHUB_REPOSITORY/environments/npm" \
+            --jq '[.protection_rules[] | select(.type == "required_reviewers") | .reviewers[]] | length') || reviewers=0
+          [[ $reviewers -gt 0 ]] ||
+            { echo '::error::The environment "npm" needs a required reviewer (packages/native/RELEASE.md, section 10)'; exit 1; }
+      - id: version
+        run: echo "version=$(jq -er .version packages/iwer/package.json)" >> "$GITHUB_OUTPUT"
+      # npm takes a version only once: better to notice now than after the build.
+      - if: ${{ !inputs.dry_run }}
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          names=$(jq -er '.fixed[0][]' .changeset/config.json)
+          for name in $names; do
+            curl -fsS --retry 3 "https://registry.npmjs.org/${name//\//%2f}" |
+              jq -e --arg v "$VERSION" '.versions | objects | has($v) | not' > /dev/null ||
+              { echo "::error::$name@$VERSION is on npm already (or $name was never published). Land a new version first."; exit 1; }
+          done
+
+  desktop:
+    needs: version
+    permissions:
+      contents: read
+    uses: ./.github/workflows/desktop-binaries.yml
+
+  headset:
+    needs: version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - run: corepack enable
+      - run: sudo apt-get update && sudo apt-get install -y ninja-build
+      - name: Get the toolchain, V8 and the third-party sources
+        run: packages/native-metavr/release/fetch-inputs.sh "$RUNNER_TEMP/inputs" >> "$GITHUB_ENV"
+      - name: Build the template APK
+        env:
+          JOBS: 4
+        run: OUT="$RUNNER_TEMP/out" packages/native-metavr/release/build-release.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: headset-template
+          path: ${{ runner.temp }}/out/template/iwer-native-template.apk
+          if-no-files-found: error
+      # For crash reports; not published.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: headset-symbols
+          path: ${{ runner.temp }}/out/symbols/libiwernative.so
+          if-no-files-found: error
+
+  prepare:
+    needs: [version, desktop, headset]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    outputs:
+      files: ${{ steps.release.outputs.files }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          pattern: '{angle,native-node}-*'
+          path: ${{ runner.temp }}/desktop
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: headset-template
+          path: packages/native-metavr/prebuilt
+      - run: node packages/native-node/scripts/release-files.mjs stage "$RUNNER_TEMP/desktop"
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build:all && pnpm --filter @iwer/native-node run build:ts
+      - run: pnpm --filter @iwer/sem run check:pack && pnpm release:check
+      - name: Pack the fixed group
+        run: |
+          mapfile -t filters < <(jq -r '.fixed[0][] | "--filter=" + .' .changeset/config.json)
+          mkdir packed
+          pnpm "${filters[@]}" exec pnpm pack --pack-destination "$PWD/packed"
+      - name: Check the packed release
+        id: release
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          bash scripts/check-npm-release.sh packed release
+          { echo 'files<<EOF'; (cd release && sha256sum -- *.tgz); echo EOF; } | tee -a "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: npm-release
+          path: release/*.tgz
+          if-no-files-found: error
+          retention-days: 30 # as long as GitHub waits for an approval
+
+  publish:
+    name: publish ${{ needs.version.outputs.version }}
+    needs: [version, prepare]
+    if: ${{ !inputs.dry_run }}
+    environment: npm
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      id-token: write # npm's trusted publishing and the provenance statement
+    steps:
+      # No checkout, dependency install or package scripts in the job with OIDC.
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: npm-release
+          path: release
+      # Trusted publishing needs npm 11.5.1 or later, and Node 24 may bring an older one. npm's tarball contains all of its
+      # dependencies, so it runs without an install. To update: npm view npm@<version> dist.integrity
+      - name: Get npm
+        env:
+          NPM_VERSION: 12.2.3
+          NPM_INTEGRITY: sha512-ovmNRRe76Jvcp1E6iOePQ6H9Zr4XMOrqgfaeGNhtRvP3XSl2Lo/a9C1N5/jRlLLrsqCem/omgGdZHpZ5a6yn1Q==
+        run: |
+          curl -fsSL --retry 3 "https://registry.npmjs.org/npm/-/npm-$NPM_VERSION.tgz" -o "$RUNNER_TEMP/npm.tgz"
+          [[ "sha512-$(openssl dgst -sha512 -binary "$RUNNER_TEMP/npm.tgz" | openssl base64 -A)" == "$NPM_INTEGRITY" ]] ||
+            { echo "::error::npm $NPM_VERSION is not the pinned file"; exit 1; }
+          mkdir "$RUNNER_TEMP/npm"
+          tar -xzf "$RUNNER_TEMP/npm.tgz" -C "$RUNNER_TEMP/npm"
+      - name: Publish the fixed group
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+          FILES: ${{ needs.prepare.outputs.files }}
+        run: |
+          set -u
+          npm() { node "$RUNNER_TEMP/npm/package/bin/npm-cli.js" "$@"; }
+          name() { tar -xOf "$1" package/package.json | jq -er --arg v "$VERSION" 'select(.version == $v) | .name'; }
+          integrity() { echo "sha512-$(openssl dgst -sha512 -binary "$1" | openssl base64 -A)"; }
+          # Every version goes to "next"; a maintainer moves "latest" by hand.
+          args=(--ignore-scripts --provenance --access public --tag next --loglevel=warn)
+
+          # Exactly the tarballs that the prepare job checked, in its order.
+          # npm interprets release/foo.tgz without a leading ./ as a GitHub repo.
+          (cd release && sha256sum --check --strict <<< "$FILES")
+          files=(./release/*.tgz)
+          if [[ ${#files[@]} -ne $(wc -l <<< "$FILES") ]]; then
+            echo "::error::Another number of tarballs than the prepare job checked"
+            exit 1
+          fi
+
+          # After "Re-run failed jobs", some of them are on npm already.
+          registry=$(npm config get registry)
+          pending=()
+          for file in "${files[@]}"; do
+            name=$(name "$file")
+            actual=$(curl -fsS --retry 3 "${registry%/}/${name//\//%2f}" |
+              jq -er --arg v "$VERSION" '.versions | objects | if has($v) then .[$v].dist.integrity else "pending" end')
+            if [[ $actual == "$(integrity "$file")" ]]; then
+              echo "Already published $name@$VERSION"
+            elif [[ $actual != pending ]]; then
+              echo "::error::$name@$VERSION is already published with different contents"
+              exit 1
+            else
+              pending+=("$file")
+            fi
+          done
+
+          # npm's version rules and the trusted publisher of every package first: a release should not stop halfway.
+          # npm only warns about missing authentication in dry-run mode.
+          for file in "${pending[@]}"; do
+            echo "Checking $file"
+            npm publish "$file" "${args[@]}" --dry-run 2> npm-check.log || { cat npm-check.log >&2; exit 1; }
+            cat npm-check.log >&2
+            if grep -q 'requires you to be logged in' npm-check.log; then
+              echo "::error::Check the npm trusted publisher for $file"
+              exit 1
+            fi
+          done
+
+          for file in "${pending[@]}"; do npm publish "$file" "${args[@]}"; done
+          {
+            echo "## IWER $VERSION is on npm as \`next\`"
+            for file in "${files[@]}"; do echo "- $(name "$file")"; done
+          } >> "$GITHUB_STEP_SUMMARY"

@@ -30,7 +30,7 @@
 # (unstripped), package/ (the staged @iwer/native-metavr), native/package/ (the staged @iwer/native),
 # pack-dry-run.json, size-report.md, build-info.json.
 #
-# Inputs (environment; all required except the last six):
+# Inputs (environment; all required except the last six; fetch-inputs.sh downloads them):
 #   ANDROID_HOME      Android SDK with build-tools/35.0.0 and platforms/android-34 (dl.google.com
 #                     build-tools_r35_linux.zip + platform-34-ext7_r02.zip)
 #   ANDROID_NDK_HOME  NDK r30 30.0.16248370 (dl.google.com android-ndk-r30-linux.zip)

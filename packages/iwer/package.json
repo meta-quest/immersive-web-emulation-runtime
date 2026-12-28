@@ -24,7 +24,8 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/meta-quest/immersive-web-emulation-runtime.git"
+    "url": "git+https://github.com/meta-quest/immersive-web-emulation-runtime.git",
+    "directory": "packages/iwer"
   },
   "keywords": [],
   "author": "Felix Zhang <fe1ix@meta.com>",

@@ -118,8 +118,8 @@ failure does not hold back the others; a re-run adds the missing one to the same
 prints the `release.json` entries; (3) commit those URLs and SHA-256s to `release.json`, after which the native-node job runs
 on the published linux-x64 bundle and fails if it cannot.
 
-The npm packages `@iwer/angle-*` are released with `@iwer/native-node`, from the artifacts of one run of the workflow: see
-"Releases" in [its README](../native-node/README.md). That does not need the GitHub release above.
+The npm packages `@iwer/angle-*` are released with `@iwer/native-node`, by the workflow "Publish IWER": see "Releases" in
+[its README](../native-node/README.md). That does not need the GitHub release above.
 
 Dry run on a fork, before the first release:
 

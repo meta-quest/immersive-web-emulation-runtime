@@ -37,12 +37,11 @@ interface Staged {
   sources: string;
   files: Record<string, Record<string, string>>;
 }
-const { PLATFORMS, differences, sourceHash, sums, verify } = release as {
+const { PLATFORMS, differences, sourceHash, verify } = release as {
   PLATFORMS: string[];
   differences(staged: Staged, packages: string, only?: string): string[];
   sourceHash(packages?: string): string;
-  sums(entry: Entry): string[];
-  verify(dir: string, sums: string): { problems: string[] };
+  verify(dir: string): { problems: string[] };
 };
 const root = mkdtempSync(path.join(tmpdir(), 'iwn-release-test-'));
 after(() => rmSync(root, { recursive: true, force: true }));
@@ -53,10 +52,9 @@ const { version } = JSON.parse(
 ) as { version: string };
 
 let runs = 0;
-/** A run's artifacts; `edit` changes a platform's record before it is written. Returns the folder and the page's lines. */
+/** The folder with a run's artifacts; `edit` changes a platform's record before it is written. */
 function run(edit: (entry: Entry) => void = () => {}) {
   const dir = path.join(root, `run-${runs++}`);
-  const lines: string[] = [];
   for (const platform of PLATFORMS) {
     const archive = `iwer-angle-${platform}-0.1.0.tar.gz`;
     const addon = path.join(
@@ -77,78 +75,57 @@ function run(edit: (entry: Entry) => void = () => {}) {
       bundle: sha256('b'),
       addons: { 'node-137': sha256(`addon ${platform}`) },
     };
-    lines.push(...sums(entry));
     edit(entry);
     writeFileSync(
       path.join(dir, `native-node-${platform}`, 'release-record.json'),
       JSON.stringify(entry),
     );
   }
-  return { dir, page: lines.join('\n') };
+  return dir;
 }
 const windows = (change: (entry: Entry) => void) => (entry: Entry) => {
   if (entry.platform === 'win32-x64') change(entry);
 };
 
 test('the artifacts of one run pass', () => {
-  const { dir, page } = run();
-  assert.deepEqual(verify(dir, page).problems, []);
+  assert.deepEqual(verify(run()).problems, []);
 });
 
-const refused: Array<[string, RegExp, () => { dir: string; page: string }]> = [
+const refused: Array<[string, RegExp, () => string]> = [
   [
     'an addon changed after the run',
     /win32-x64: the addon is not the file/,
     () => {
-      const r = run();
+      const dir = run();
       writeFileSync(
         path.join(
-          r.dir,
+          dir,
           'native-node-win32-x64/packages/native-node/prebuilds/win32-x64/node-137/iwn_native.node',
         ),
         'other',
       );
-      return r;
-    },
-  ],
-  [
-    'an addon changed together with its record',
-    /win32-x64\/node-137\/iwn_native\.node is another file than the run page/,
-    () => {
-      const r = run(
-        windows((entry) => (entry.addons['node-137'] = sha256('other'))),
-      );
-      writeFileSync(
-        path.join(
-          r.dir,
-          'native-node-win32-x64/packages/native-node/prebuilds/win32-x64/node-137/iwn_native.node',
-        ),
-        'other',
-      );
-      return r;
+      return dir;
     },
   ],
   [
     'a changed bundle archive',
     /linux-x64: iwer-angle-linux-x64-0\.1\.0\.tar\.gz is not the file/,
     () => {
-      const r = run();
+      const dir = run();
       writeFileSync(
-        path.join(r.dir, 'angle-linux-x64/iwer-angle-linux-x64-0.1.0.tar.gz'),
+        path.join(dir, 'angle-linux-x64/iwer-angle-linux-x64-0.1.0.tar.gz'),
         'other',
       );
-      return r;
+      return dir;
     },
   ],
   [
     'a platform whose job failed',
     /darwin-arm64: no release-record\.json/,
     () => {
-      const r = run();
-      rmSync(
-        path.join(r.dir, 'native-node-darwin-arm64', 'release-record.json'),
-      );
-      return r;
+      const dir = run();
+      rmSync(path.join(dir, 'native-node-darwin-arm64', 'release-record.json'));
+      return dir;
     },
   ],
   [
@@ -166,16 +143,10 @@ const refused: Array<[string, RegExp, () => { dir: string; page: string }]> = [
     /not from one run: different run/,
     () => run(windows((entry) => (entry.run = '2'))),
   ],
-  [
-    'an empty list from the run page',
-    /linux-x64: .* is not in the run page's SHA-256 list/,
-    () => ({ ...run(), page: '' }),
-  ],
 ];
 for (const [what, message, make] of refused) {
   test(`${what}: refused`, () => {
-    const { dir, page } = make();
-    assert.match(verify(dir, page).problems.join('\n'), message);
+    assert.match(verify(make()).problems.join('\n'), message);
   });
 }
 
