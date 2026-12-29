@@ -1,5 +1,12 @@
 # @iwer/native
 
+## 2.11.1
+
+### Patch Changes
+
+- `iwer-native` builds no longer print false "not implemented yet" warnings, for example for `fetch`, `Worker` and
+  `createImageBitmap`. In 2.11.0 the check took the installed package for a source checkout.
+
 ## 2.11.0
 
 ### Minor Changes

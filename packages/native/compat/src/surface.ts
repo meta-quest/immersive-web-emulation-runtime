@@ -127,7 +127,8 @@ export async function loadSurface(
   if (
     root &&
     !opts.preferSnapshot &&
-    existsSync(path.join(root, 'web', 'glue', 'dist'))
+    // the package ships the minified layers, which are not measured: buildInventory reads web/<area>/dist/<area>.js
+    existsSync(path.join(root, 'web', 'glue', 'dist', 'glue.js'))
   ) {
     const iwerFile = opts.iwerHostFile ?? defaultIwerHostFile(root);
     const iwer = existsSync(iwerFile)

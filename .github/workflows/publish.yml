@@ -25,7 +25,7 @@ defaults:
 jobs:
   version:
     if: github.repository == 'meta-quest/immersive-web-emulation-runtime' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
       contents: read
@@ -100,7 +100,7 @@ jobs:
 
   prepare:
     needs: [version, desktop, headset]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
       contents: read
@@ -150,7 +150,7 @@ jobs:
     needs: [version, prepare]
     if: ${{ !inputs.dry_run }}
     environment: npm
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     permissions:
       id-token: write # npm's trusted publishing and the provenance statement

@@ -26,7 +26,7 @@ jobs:
     # another one. A new build of the same platform needs a new BUNDLE_VERSION. Only this job can write.
     if: ${{ always() && inputs.release }}
     needs: binaries
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: write
     steps:

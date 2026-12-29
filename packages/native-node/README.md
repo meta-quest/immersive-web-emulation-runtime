@@ -242,7 +242,7 @@ against and rejects any other at compile time.
 
 ### Continuous integration
 
-`.github/workflows/test.yml` (job `native-node`) builds the addon on ubuntu-latest and windows-2022 (clang-cl, static
+`.github/workflows/test.yml` (job `native-node`) builds the addon on ubuntu-24.04 and windows-2022 (clang-cl, static
 runtime) from the upstream sources (`scripts/fetch-third-party.sh`, the same pinned versions) on each platform's
 published ANGLE bundle (`packages/angle/release.json` pins it by SHA-256, so forks run the job too; until one is
 published the platform is skipped with a warning), runs `pnpm test` and the WebGL conformance subset (`pnpm test:cts`,
