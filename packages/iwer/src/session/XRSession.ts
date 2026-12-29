@@ -190,6 +190,8 @@ function assertDepthEnabled(session: XRSession): void {
   }
 }
 
+const TRANSPARENT_BLACK = new Float32Array(4);
+
 export class XRSession extends EventTarget {
   [P_SESSION]: {
     device: XRDevice;
@@ -368,68 +370,51 @@ export class XRSession extends EventTarget {
           return;
         }
 
-        /**
-         * This code snippet is designed to clear the buffers attached to an opaque framebuffer
-         * at the beginning of each XR animation frame, but it only applies to immersive XR sessions.
-         * The process is as follows:
-         *
-         * 1. Check if the session is immersive: It verifies if `session.immersive` is true.
-         *    This ensures that the buffer clearing operations are only performed for immersive
-         *    sessions, which have exclusive access to the XR device's display.
-         *
-         * 2. Save current clear values: The current clear values for the color, depth, and
-         *    stencil buffers are stored. These values need to be restored after clearing the
-         *    buffers to maintain the application's rendering state as expected.
-         *
-         * 3. Set clear values to defaults: The clear color is set to transparent black, the
-         *    clear depth to the maximum depth value (1.0), and the clear stencil to 0. This
-         *    ensures that the buffers are reset to a known state, free from any residual data.
-         *
-         * 4. Clear the buffers: The depth, color, and stencil buffers are cleared, removing
-         *    any content from previous frames and preparing them for new rendering operations.
-         *
-         * 5. Restore previous clear values: The original clear values are reinstated to return
-         *    the WebGL context to its state prior to this operation, allowing subsequent rendering
-         *    to proceed without interference.
-         *
-         * This clearing process is crucial for some XR devices to function correctly and to
-         * prevent rendering artifacts from past frames. It ensures that each new frame starts
-         * with a clean slate.
-         *
-         * Hosts that render on demand can turn it off with `XRDevice.frameClearEnabled`; see
-         * that property for when this is safe.
-         */
+        // Clear immersive targets without changing the app's clear values.
         if (
           baseLayer &&
           this[P_SESSION].mode != 'inline' &&
           this[P_SESSION].device.frameClearEnabled
         ) {
           const context = baseLayer.context;
-          const currentClearColor = context.getParameter(
-            context.COLOR_CLEAR_VALUE,
-          );
-          const currentClearDepth = context.getParameter(
-            context.DEPTH_CLEAR_VALUE,
-          );
-          const currentClearStencil = context.getParameter(
-            context.STENCIL_CLEAR_VALUE,
-          );
-          context.clearColor(0.0, 0.0, 0.0, 0.0);
-          context.clearDepth(1);
-          context.clearStencil(0.0);
-          context.clear(
-            context.DEPTH_BUFFER_BIT |
-              context.COLOR_BUFFER_BIT |
-              context.STENCIL_BUFFER_BIT,
-          );
-          context.clearColor(
-            currentClearColor[0],
-            currentClearColor[1],
-            currentClearColor[2],
-            currentClearColor[3],
-          );
-          context.clearDepth(currentClearDepth);
-          context.clearStencil(currentClearStencil);
+          // The XR target has one color attachment. Keep clear() for other
+          // framebuffers, which may have multiple draw buffers.
+          if (
+            'clearBufferfv' in context &&
+            typeof context.clearBufferfv === 'function' &&
+            typeof context.clearBufferfi === 'function' &&
+            context.getParameter(context.DRAW_FRAMEBUFFER_BINDING) ===
+              baseLayer.framebuffer
+          ) {
+            context.clearBufferfv(context.COLOR, 0, TRANSPARENT_BLACK);
+            context.clearBufferfi(context.DEPTH_STENCIL, 0, 1, 0);
+          } else {
+            const currentClearColor = context.getParameter(
+              context.COLOR_CLEAR_VALUE,
+            );
+            const currentClearDepth = context.getParameter(
+              context.DEPTH_CLEAR_VALUE,
+            );
+            const currentClearStencil = context.getParameter(
+              context.STENCIL_CLEAR_VALUE,
+            );
+            context.clearColor(0.0, 0.0, 0.0, 0.0);
+            context.clearDepth(1);
+            context.clearStencil(0.0);
+            context.clear(
+              context.DEPTH_BUFFER_BIT |
+                context.COLOR_BUFFER_BIT |
+                context.STENCIL_BUFFER_BIT,
+            );
+            context.clearColor(
+              currentClearColor[0],
+              currentClearColor[1],
+              currentClearColor[2],
+              currentClearColor[3],
+            );
+            context.clearDepth(currentClearDepth);
+            context.clearStencil(currentClearStencil);
+          }
         } else if (gpuLayer && this[P_SESSION].device.frameClearEnabled) {
           // the same clear for an XRGPUBinding layer (immersive only)
           gpuLayer[P_GPU_LAYER].clear();
