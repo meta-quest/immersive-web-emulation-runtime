@@ -24,7 +24,8 @@ defaults:
 
 jobs:
   version:
-    if: github.repository == 'meta-quest/immersive-web-emulation-runtime' && github.ref == 'refs/heads/main'
+    # A rehearsal may run on any branch, so that a change can be tried before it lands. Only main can publish.
+    if: github.repository == 'meta-quest/immersive-web-emulation-runtime' && (github.ref == 'refs/heads/main' || inputs.dry_run)
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:

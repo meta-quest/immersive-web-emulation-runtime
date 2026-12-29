@@ -359,7 +359,8 @@ For each release:
 
 1. Run `pnpm run version` and land the result on `main`. The gates of section 9 apply: build the template from that commit
    (section 2) and test it on a headset before.
-2. Run "Publish IWER" on `main`. With "Rehearsal" ticked, it stops before the approval and publishes nothing.
+2. Run "Publish IWER" on `main`. With "Rehearsal" ticked, it stops before the approval and publishes nothing; a rehearsal also runs
+   on a branch, so a change to the workflows or the build can be tried there before it lands ("Run Tests" runs on every push).
 3. Approve it when the build is done.
 4. Test the published version with `@next`, also on a headset: this template was built on GitHub, not the one of step 1.
 5. Move `latest`:

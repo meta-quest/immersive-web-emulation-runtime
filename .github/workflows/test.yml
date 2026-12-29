@@ -12,6 +12,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # changeset:status compares a branch with main
       - name: Install pnpm
         uses: pnpm/action-setup@v4
         with:
@@ -28,6 +30,9 @@ jobs:
       - run: pnpm test:all
       - run: pnpm lint
       - run: pnpm format:check
+      - name: Make main available on another branch
+        if: github.ref != 'refs/heads/main'
+        run: git branch main origin/main
       - run: pnpm changeset:status
       - run: pnpm docs:build
       - run: pnpm build:tgz

@@ -127,14 +127,28 @@ describe('TextDecoder (NET-16)', () => {
         const out = [];
         for (const a of corpus) {
           const u8 = new Uint8Array(a);
+          const whole = new TextDecoder('${enc}').decode(u8);
           for (let cut = 0; cut <= u8.length; cut++) {
             const d = new TextDecoder('${enc}');
-            out.push(d.decode(u8.subarray(0, cut), { stream: true }) + '|' + d.decode(u8.subarray(cut)));
+            const first = d.decode(u8.subarray(0, cut), { stream: true });
+            out.push({ a, cut, first, rest: d.decode(u8.subarray(cut)), whole });
           }
         }
         return out;
       `);
-      assert.deepEqual(r.glue, r.node);
+      type Split = { first: string; rest: string; whole: string };
+      const glue = r.glue as Split[];
+      const node = r.node as Split[];
+      assert.equal(glue.length, node.length);
+      glue.forEach((g, i) => {
+        const n = node[i]!;
+        const at = JSON.stringify(g);
+        // By the Encoding Standard, the split never changes the text.
+        assert.equal(g.first + g.rest, n.whole, at);
+        // Newer Node 24 releases (24.14.1, not 24.12.0) drop a second BOM when the first one is split over two chunks, so
+        // the chunks are compared only where Node's own streamed text is its unsplit text.
+        if (n.first + n.rest === n.whole) assert.deepEqual(g, n, at);
+      });
     });
   }
 
