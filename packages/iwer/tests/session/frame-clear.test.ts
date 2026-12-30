@@ -193,6 +193,53 @@ describe('XRDevice.frameClearEnabled', () => {
     }
   });
 
+  test.each(['immersive-vr', 'immersive-ar'] as XRSessionMode[])(
+    'WebGL2 clears %s without reading or mutating clear values',
+    async (mode) => {
+      const { session, context } = await startSession(mode);
+      const gl = Object.assign(context, {
+        DRAW_FRAMEBUFFER_BINDING: 0x8ca6,
+        COLOR: 0x1800,
+        DEPTH_STENCIL: 0x84f9,
+        clearBufferfv: jest.fn(),
+        clearBufferfi: jest.fn(),
+      });
+      countFrames(session, 2);
+      expect(gl.getParameter.mock.calls).toEqual([
+        [gl.DRAW_FRAMEBUFFER_BINDING],
+        [gl.DRAW_FRAMEBUFFER_BINDING],
+      ]);
+      expect(gl.clearBufferfv).toHaveBeenCalledTimes(2);
+      expect(gl.clearBufferfv).toHaveBeenCalledWith(
+        gl.COLOR,
+        0,
+        new Float32Array(4),
+      );
+      expect(gl.clearBufferfi).toHaveBeenCalledTimes(2);
+      expect(gl.clearBufferfi).toHaveBeenCalledWith(gl.DEPTH_STENCIL, 0, 1, 0);
+      expect(gl.clearColor).not.toHaveBeenCalled();
+      expect(gl.clearDepth).not.toHaveBeenCalled();
+      expect(gl.clearStencil).not.toHaveBeenCalled();
+      expect(gl.clear).not.toHaveBeenCalled();
+      session.end();
+    },
+  );
+
+  test('keeps clear() for a different draw framebuffer', async () => {
+    const { session, context } = await startSession('immersive-vr');
+    const gl = Object.assign(context, {
+      DRAW_FRAMEBUFFER_BINDING: 0x8ca6,
+      clearBufferfv: jest.fn(),
+      clearBufferfi: jest.fn(),
+    });
+    gl.getParameter.mockReturnValueOnce([1]);
+    countFrames(session, 1);
+    expect(gl.clear).toHaveBeenCalledTimes(1);
+    expect(gl.clearBufferfv).not.toHaveBeenCalled();
+    expect(gl.clearBufferfi).not.toHaveBeenCalled();
+    session.end();
+  });
+
   test('a runtime toggle takes effect on the next frame', async () => {
     const { device, session, context } = await startSession('immersive-vr');
     const frames = countFrames(session, 2);
